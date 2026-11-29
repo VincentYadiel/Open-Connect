@@ -26,7 +26,7 @@ ICONS=(
   # Estados, panel y auditoría
   circle-check circle-x alert-triangle info-circle clock world hash rocket
   device-desktop-plus device-desktop-off user-edit user-off user-check history
-  arrows-transfer-down eye-off minimize
+  arrows-transfer-down eye-off minimize clipboard clipboard-off clipboard-check
 )
 
 tmp="$(mktemp -d)"

@@ -114,6 +114,8 @@ type hub struct {
 	// Último operador conectado (para auditar transferencias que terminan sin consola).
 	opID int64
 	op   string
+	// Portapapeles: ráfaga máxima por sentido.
+	clipToDevice, clipFromDevice clipRate
 }
 
 type peer struct {
@@ -596,6 +598,17 @@ func (r *Relay) readAgent(h *hub, p *peer) error {
 			continue
 		}
 		mtype := peekType(data)
+		if isClipboard(mtype) {
+			m, err := decodeClipboard(data, false)
+			if err != nil {
+				return &readErr{ReasonProtocol, err}
+			}
+			if !allowed {
+				return &readErr{ReasonProtocol, errors.New("portapapeles antes del consentimiento")}
+			}
+			h.clipboardFromAgent(m)
+			continue
+		}
 		if strings.HasPrefix(mtype, "fs_") {
 			limit := r.cfg.MaxControlBytes
 			if mtype == "fs_list_result" {
@@ -727,6 +740,18 @@ func (r *Relay) readConsole(h *hub, p *peer) error {
 			if err := h.forwardChunk(data, true); err != nil {
 				p.conn.Close(websocket.StatusPolicyViolation, err.Error())
 				return err
+			}
+			continue
+		}
+		if isClipboard(peekType(data)) {
+			m, err := decodeClipboard(data, true)
+			if err != nil {
+				p.conn.Close(websocket.StatusPolicyViolation, "portapapeles inválido")
+				return err
+			}
+			// Compuerta de consentimiento: sin consentimiento, se descarta.
+			if allowed {
+				h.clipboardFromConsole(p, m)
 			}
 			continue
 		}

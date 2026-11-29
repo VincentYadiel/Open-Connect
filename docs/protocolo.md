@@ -59,6 +59,20 @@ Quien envía datos no deja más de **4 MiB** sin confirmar (`offset` enviado −
 
 El servidor registra `file_download` y `file_upload` al empezar (ruta, nombre, tamaño) y `file_transfer_done` o `file_transfer_failed` al terminar (con el SHA-256 o el error). **Nunca guarda el contenido.** Los listados de carpetas no se auditan.
 
+### Portapapeles
+
+Solo texto, en ambos sentidos, después del consentimiento (decisión del usuario, 2026-11-29).
+
+| Sentido | Mensaje | Qué hace |
+|---|---|---|
+| consola → agente | `clipboard_sync{enabled}` | Enciende o apaga el envío de lo que copia el usuario del equipo. El agente empieza apagado y vuelve a apagarlo cuando la consola se va (`state` con `console:false`); la consola lo manda al conectarse y con el botón «Portapapeles» del visor. |
+| consola → agente | `clipboard{text}` | Lo que pega el técnico. La consola deja que el navegador dispare `paste` con Ctrl+V, manda el texto y **después** la V; el agente lo pone en el portapapeles y confirma antes de aplicar la tecla. |
+| agente → consola | `clipboard{text}` | Lo que copió el usuario, si la sincronización está encendida y hay consola. Lo que había antes de la sesión y lo que puso el técnico no se envían. |
+
+Límites: hasta 64 KiB de texto UTF-8 sin NUL (200 KiB el mensaje JSON) y una ráfaga máxima de 20 mensajes cada 10 s por sentido; lo que pase se descarta. Windows usa CRLF y el navegador LF: el agente convierte.
+
+Auditoría: `clipboard_to_device` y `clipboard_from_device` con `bytes` (tamaño). **Nunca el contenido**: ni en la auditoría ni en los registros del agente.
+
 ## Acceso desatendido (etapa 2, parte C)
 
 ### Instalador e inscripción

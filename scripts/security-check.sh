@@ -24,7 +24,7 @@ echo "== Permisos de todas las rutas =="
 (cd "$root/server" && go test -count=1 -run 'TestEveryConsoleRouteIsProtected' ./internal/httpapi/)
 
 echo "== Fuzzing ($fuzztime cada uno) =="
-for t in "overlay FuzzParse" "brand FuzzImages" "brand FuzzSettings" "notify FuzzCheckURL" "notify FuzzNetworkBrowser"; do
+for t in "relay FuzzDecodeClipboard" "overlay FuzzParse" "brand FuzzImages" "brand FuzzSettings" "notify FuzzCheckURL" "notify FuzzNetworkBrowser"; do
   set -- $t
   (cd "$root/server" && go test "./internal/$1/" -run '^$' -fuzz "^$2\$" -fuzztime "$fuzztime" >/dev/null) && echo "ok   $2"
 done
