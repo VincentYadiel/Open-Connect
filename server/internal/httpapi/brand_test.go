@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/png"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -124,6 +125,24 @@ func TestBrandAPIAndPages(t *testing.T) {
 	}
 	if w := h.putRaw("/api/brand/logo", "image/png", testPNG(t, 8, 8), withCookie(admin)); w.Code != 403 {
 		t.Fatalf("sin Origin: %d", w.Code)
+	}
+	// Más de 5 MB: 413 con un mensaje que dice el límite.
+	if w := h.putRaw("/api/brand/logo", "image/png", make([]byte, 5<<20+1), withCookie(admin), o); w.Code != 413 ||
+		!strings.Contains(w.Body.String(), "5 MB") {
+		t.Fatalf("grande: %d %s", w.Code, w.Body)
+	}
+	// WebP se acepta (se guarda como PNG).
+	webp, err := os.ReadFile("../brand/testdata/sample.webp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := h.putRaw("/api/brand/logo", "image/webp", webp, withCookie(admin), o); w.Code != 200 {
+		t.Fatalf("webp: %d %s", w.Code, w.Body)
+	}
+	// Los límites llegan a la consola para mostrarlos junto a «Subir».
+	lim := decode[map[string]any](t, h.do("GET", "consola.test", "/api/brand", nil, withCookie(admin)).Body.Bytes())["limits"].(map[string]any)
+	if lim["max_bytes"] != float64(5<<20) || lim["max_side"] != float64(8000) || lim["logo_side"] != float64(512) || lim["background_side"] != float64(2560) {
+		t.Fatalf("límites: %v", lim)
 	}
 	w = h.putRaw("/api/brand/logo", "image/png", testPNG(t, 600, 200), withCookie(admin), o)
 	if w.Code != 200 {

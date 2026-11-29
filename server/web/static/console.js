@@ -1415,15 +1415,34 @@ $("as-logout").addEventListener("click", async () => {
 
 // ---------- Página: marca (solo administradores) ----------
 
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
+const fmtMB = (n) => (n / 1048576).toLocaleString(undefined, { maximumFractionDigits: 1 }) + " MB";
+
+/** Revisa la imagen antes de subirla (los mismos límites que aplica el servidor). */
+async function checkBrandImage(file, lim) {
+  if (!IMAGE_TYPES.includes(file.type)) throw new Error("La imagen debe ser PNG, JPG o WebP.");
+  if (file.size > lim.max_bytes) {
+    throw new Error(`La imagen pesa ${fmtMB(file.size)} y el máximo es ${fmtMB(lim.max_bytes)}. Redúcela o guárdala como JPG o WebP.`);
+  }
+  let bmp = null;
+  try { bmp = await createImageBitmap(file); } catch { return; } // el servidor la revisa igual
+  const w = bmp.width, h = bmp.height;
+  bmp.close();
+  if (w > lim.max_side || h > lim.max_side) {
+    throw new Error(`La imagen mide ${w} × ${h} píxeles y el máximo es ${lim.max_side} por lado.`);
+  }
+}
+
 /** Sube una imagen de la marca (cuerpo crudo con su tipo). */
-async function uploadBrandImage(kind, file) {
-  if (!["image/png", "image/jpeg"].includes(file.type)) throw new Error("La imagen debe ser PNG o JPG.");
+async function uploadBrandImage(kind, file, lim) {
+  await checkBrandImage(file, lim);
   const res = await fetch("/api/brand/" + kind, {
     method: "PUT", credentials: "same-origin", headers: { "Content-Type": file.type }, body: file,
   });
   let data = null;
   try { data = await res.json(); } catch { data = null; }
   if (res.status === 401) { showLogin(); throw new Error("Tu sesión venció. Vuelve a entrar."); }
+  if (res.status === 413) throw new Error(`La imagen es demasiado grande: el máximo es ${fmtMB(lim.max_bytes)}.`);
   if (!res.ok) throw new Error((data && data.error) || ("error " + res.status));
   return data;
 }
@@ -1442,8 +1461,8 @@ function colorField(label, name, value, placeholder) {
 }
 
 /** Tarjeta de una imagen (logo o fondo) con vista previa, subir y quitar. */
-function imageCard(kind, title, hint, url) {
-  const input = el("input", { attrs: { type: "file", accept: "image/png,image/jpeg", hidden: "", id: kind + "-file" } });
+function imageCard(kind, title, hint, url, lim) {
+  const input = el("input", { attrs: { type: "file", accept: IMAGE_TYPES.join(","), hidden: "", id: kind + "-file" } });
   const preview = url
     ? el("img", { class: "brand-preview " + kind, attrs: { src: url, alt: "" } })
     : el("p", { class: "muted small", text: kind === "logo" ? "Sin logo: se usan las iniciales del nombre." : "Sin imagen de fondo." });
@@ -1451,7 +1470,8 @@ function imageCard(kind, title, hint, url) {
   input.addEventListener("change", async () => {
     if (!input.files.length) return;
     try {
-      await uploadBrandImage(kind, input.files[0]);
+      msg.textContent = "";
+      await uploadBrandImage(kind, input.files[0], lim);
       brandSaved(kind === "logo" ? "Logo guardado." : "Fondo guardado.");
     } catch (e) {
       msg.textContent = e.message;
@@ -1469,8 +1489,12 @@ function imageCard(kind, title, hint, url) {
         } catch (e) { msg.textContent = e.message; }
       } } }));
   }
+  const side = kind === "logo" ? lim.logo_side : lim.background_side;
+  const limits = el("p", { class: "limits-note", attrs: { id: kind + "-limits" } }, icon("info-circle"),
+    el("span", { text: `PNG, JPG o WebP de hasta ${fmtMB(lim.max_bytes)} y ${lim.max_side} × ${lim.max_side} píxeles. ` +
+      `Se reduce a ${side} píxeles por lado como máximo.` }));
   return el("div", { class: "card brand-card" }, el("h2", { class: "section-title", text: title }),
-    el("p", { class: "muted small", text: hint }), preview, actions, input, msg);
+    el("p", { class: "muted small", text: hint }), limits, preview, actions, input, msg);
 }
 
 /** Recarga la consola para aplicar la marca nueva en todos lados, con un aviso. */
@@ -1541,8 +1565,8 @@ const pageMarca = {
     $("page").replaceChildren(el("div", { class: "brand-cols" },
       form,
       el("div", { class: "brand-side" },
-        imageCard("logo", "Logo", "PNG o JPG, idealmente cuadrado o apaisado y con fondo transparente. También es el ícono del programa en las PCs de tus clientes (junto al reloj y en Aplicaciones).", b.logo_url),
-        imageCard("background", "Imagen de fondo de la ayuda", "PNG o JPG; se ajusta a la ventana. Si hay imagen, tapa el color de fondo.", b.background_url))));
+        imageCard("logo", "Logo", "Idealmente cuadrado o apaisado y con fondo transparente. También es el ícono del programa en las PCs de tus clientes (junto al reloj y en Aplicaciones).", b.logo_url, b.limits),
+        imageCard("background", "Imagen de fondo de la ayuda", "Se ajusta a la ventana. Si hay imagen, tapa el color de fondo.", b.background_url, b.limits))));
     form.name.addEventListener("input", exeNote);
     exeNote();
   },

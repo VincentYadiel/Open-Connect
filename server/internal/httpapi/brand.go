@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -97,6 +98,13 @@ type brandResp struct {
 		HelpIntro  string `json:"help_intro"`
 		HelpFooter string `json:"help_footer"`
 	} `json:"defaults"`
+	// Límites de las imágenes (la consola los muestra y los revisa antes de subir).
+	Limits struct {
+		MaxBytes       int `json:"max_bytes"`
+		MaxSide        int `json:"max_side"`
+		LogoSide       int `json:"logo_side"`
+		BackgroundSide int `json:"background_side"`
+	} `json:"limits"`
 }
 
 func (s *Server) brandResponse(b brand.Brand) brandResp {
@@ -109,6 +117,8 @@ func (s *Server) brandResponse(b brand.Brand) brandResp {
 	}
 	r.Defaults.Name, r.Defaults.Color = brand.DefaultName, brand.DefaultColor
 	r.Defaults.HelpTitle, r.Defaults.HelpIntro, r.Defaults.HelpFooter = brand.DefaultHelpTitle, brand.DefaultHelpIntro, brand.DefaultHelpFooter
+	r.Limits.MaxBytes, r.Limits.MaxSide = brand.MaxUploadBytes, brand.MaxSide
+	r.Limits.LogoSide, r.Limits.BackgroundSide = brand.LogoMaxSide, brand.BackgroundMaxSide
 	return r
 }
 
@@ -143,13 +153,13 @@ func (s *Server) handleSetBrandImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if mt != "image/png" && mt != "image/jpeg" {
+	if mt != "image/png" && mt != "image/jpeg" && mt != "image/webp" {
 		writeErr(w, http.StatusUnsupportedMediaType, brand.ErrImage.Error())
 		return
 	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, brand.MaxUploadBytes))
 	if err != nil {
-		writeErr(w, http.StatusRequestEntityTooLarge, brand.ErrImage.Error())
+		writeErr(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("la imagen pasa de %d MB", brand.MaxUploadBytes>>20))
 		return
 	}
 	b, err := s.svc.SetBrandImage(r.Context(), operatorFrom(r), kind, data, s.clientIP(r))

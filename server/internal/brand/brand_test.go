@@ -10,6 +10,7 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"os"
 	"strings"
 	"testing"
 )
@@ -143,6 +144,20 @@ func TestImages(t *testing.T) {
 	_ = jpeg.Encode(&jb, solid(64, 64, color.White), nil)
 	if _, img, err := Logo(jb.Bytes()); err != nil || img.Bounds().Dx() != 64 {
 		t.Fatalf("jpg: %v", err)
+	}
+
+	// WebP también vale (solo se decodifica: sale como PNG).
+	wb, err := os.ReadFile("testdata/sample.webp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, img, err := Logo(wb); err != nil || img.Bounds().Dx() == 0 {
+		t.Fatalf("webp: %v", err)
+	} else if _, f, _ := image.DecodeConfig(bytes.NewReader(out)); f != "png" {
+		t.Fatalf("webp no sale como PNG: %s", f)
+	}
+	if _, err := Background(wb); err != nil {
+		t.Fatalf("webp de fondo: %v", err)
 	}
 
 	// Rechazos: GIF, basura, vacío, dimensiones enormes.

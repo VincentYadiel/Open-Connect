@@ -10,12 +10,13 @@ import (
 	"image/png"
 
 	"golang.org/x/image/draw"
+	_ "golang.org/x/image/webp" // solo decodifica: lo subido se vuelve a codificar como PNG o JPG
 )
 
 // Imágenes de la marca. Lo que sube el administrador se decodifica y se vuelve a
 // codificar (PNG para el logo y el ícono, JPG para el fondo): nunca se sirven los
 // bytes originales, así un archivo «políglota» no llega al navegador ni al agente.
-// Solo PNG y JPG: un SVG puede llevar scripts.
+// Solo PNG, JPG y WebP (mapas de bits): un SVG puede llevar scripts.
 
 const (
 	// MaxUploadBytes es el tamaño máximo de una imagen subida.
@@ -24,17 +25,22 @@ const (
 	maxPixels      = 40_000_000
 	logoMaxSide    = 512
 	bgMaxSide      = 2560
+
+	// Límites que la consola muestra junto a «Subir».
+	MaxSide           = maxSide
+	LogoMaxSide       = logoMaxSide
+	BackgroundMaxSide = bgMaxSide
 )
 
 // ErrImage es el error para cualquier archivo que no sea una imagen aceptable.
-var ErrImage = errors.New("la imagen debe ser PNG o JPG (hasta 5 MB y 8000 píxeles por lado)")
+var ErrImage = errors.New("la imagen debe ser PNG, JPG o WebP (hasta 5 MB y 8000 píxeles por lado)")
 
 func decode(data []byte) (image.Image, error) {
 	if len(data) == 0 || len(data) > MaxUploadBytes {
 		return nil, ErrImage
 	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || (format != "png" && format != "jpeg") {
+	if err != nil || (format != "png" && format != "jpeg" && format != "webp") {
 		return nil, ErrImage
 	}
 	// Se revisa el tamaño antes de decodificar (una imagen chica en bytes puede
