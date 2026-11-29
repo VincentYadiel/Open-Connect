@@ -1,0 +1,46 @@
+/* Base común de Open Connect (página ayuda. y consola). */
+:root {
+  --bg: #f5f7f9; --fg: #12344d; --muted: #5f7385; --line: #e2e8ee; --line-soft: #ebeff3;
+  --navy: #12344d; --navy-2: #1b4462; --navy-3: #0c2537;
+  --blue: #2c5cc5; --blue-dark: #224a9f; --blue-soft: #e5edfb;
+  --danger: #d72d30; --danger-soft: #fde8e8; --ok: #00795b; --ok-soft: #e0f5ee; --warn: #8a5a00; --warn-soft: #fff3d6;
+  --card: #fff; --radius: 6px; --shadow: 0 1px 2px rgba(18,52,77,.06);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; font: 14px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--fg); }
+.hidden { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.muted { color: var(--muted); }
+.small { font-size: .85rem; }
+.error { color: var(--danger); min-height: 1.5em; margin: 4px 0; }
+.error:empty { min-height: 0; margin: 0; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; }
+
+.brand-mark { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 8px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--blue) 78%, #fff), var(--blue)); color: #fff; font-weight: 700; font-size: .85rem; letter-spacing: .02em; flex: none; }
+.brand-logo { height: 32px; width: auto; max-width: 140px; object-fit: contain; flex: none; border-radius: 4px; }
+.brand-name { font-weight: 700; font-size: 1.05rem; }
+.credit { display: block; margin-top: 4px; font-size: .75rem; color: var(--muted); opacity: .85; }
+
+button { font: inherit; cursor: pointer; border-radius: 4px; padding: 6px 14px; border: 1px solid transparent; line-height: 1.4; }
+button.primary { background: var(--blue); color: #fff; font-weight: 600; }
+button.primary:hover { background: var(--blue-dark); }
+button.danger { background: var(--danger); color: #fff; }
+button.ghost { background: #fff; color: var(--fg); border-color: #cfd7df; }
+button.ghost:hover { background: #f3f5f7; }
+button.link { background: none; border: 0; color: var(--blue); padding: 2px 4px; }
+button.wide { width: 100%; }
+button.sm { padding: 3px 10px; font-size: .85rem; }
+button:disabled { opacity: .45; cursor: default; }
+
+input, select, textarea { font: inherit; padding: 7px 10px; border: 1px solid #cfd7df; border-radius: 4px; width: 100%; background: #fff; color: var(--fg); }
+input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+label { display: block; margin-bottom: 12px; font-weight: 600; font-size: .9rem; }
+label > input, label > select, label > textarea { margin-top: 4px; font-weight: 400; }
+
+.badge { display: inline-block; padding: 1px 8px; border-radius: 3px; background: #eef1f4; font-size: .78rem; font-weight: 600; white-space: nowrap; }
+.badge.active { background: var(--ok-soft); color: var(--ok); }
+.badge.consented, .badge.agent_connected, .badge.redeemed { background: var(--warn-soft); color: var(--warn); }
+.badge.pending, .badge.waiting { background: var(--blue-soft); color: var(--blue-dark); }
+.badge.ended, .badge.expired { background: #eef1f4; color: var(--muted); }

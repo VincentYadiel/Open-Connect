@@ -1,0 +1,29 @@
+# Secretos: nunca en el repo
+.env
+*.env
+!.env.example
+secrets/
+*.pem
+*.key
+
+# Binarios y artefactos
+/dist/
+/server/bin/
+/bin/
+*.exe
+*.test
+*.out
+coverage.*
+
+# Rust (agente, más adelante)
+/agent/target/
+
+# Editor / SO
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Pruebas de navegador
+/e2e/browser/.build/
+/e2e/browser/.work/

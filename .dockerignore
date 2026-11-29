@@ -1,0 +1,9 @@
+.git
+**/.env
+deploy/
+docs/
+e2e/
+agent/target/
+server/bin/
+**/*.test
+**/*.out

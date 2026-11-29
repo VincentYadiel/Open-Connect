@@ -1,0 +1,42 @@
+# Modo "tunnel": Cloudflare Tunnel → Caddy. El servidor no abre ningún puerto a Internet:
+# Caddy escucha en 127.0.0.1:443 y solo le habla cloudflared, así que puede confiar en
+# CF-Connecting-IP. En el túnel hay que activar "No TLS Verify" (certificado interno).
+{
+	admin off
+	skip_install_trust
+	# cloudflared se conecta a una IP (127.0.0.1) y puede no mandar SNI.
+	default_sni {$PUBLIC_HOST}
+	servers {
+		trusted_proxies static private_ranges
+		client_ip_headers CF-Connecting-IP
+	}
+}
+
+(proxy) {
+	tls internal
+	reverse_proxy server:8080 {
+		# El server solo cree esta cabecera si viene de la IP de Caddy.
+		header_up X-Real-IP {client_ip}
+		header_up -CF-Connecting-IP
+		header_up -X-Forwarded-For
+	}
+	log {
+		output stdout
+		format json
+	}
+}
+
+# El nombre actual de la ayuda y los viejos (mudanza de dominio): PUBLIC_SITES.
+{$PUBLIC_SITES} {
+	request_body {
+		max_size 64KB
+	}
+	import proxy
+}
+
+{$CONSOLE_HOST} {
+	request_body {
+		max_size 64KB
+	}
+	import proxy
+}
