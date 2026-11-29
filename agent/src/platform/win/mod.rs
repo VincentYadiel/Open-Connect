@@ -2,6 +2,7 @@
 //! interfaz (ventana de permiso y barra de sesión activa).
 
 mod capture;
+mod clipboard;
 mod desktop;
 mod input;
 pub mod service;
@@ -23,6 +24,7 @@ pub struct WinPlatform {
     input: input::Injector,
     bar: ui::Bar,
     tray: tray::Tray,
+    clipboard: clipboard::Clipboard,
     /// Técnico conectado (para el texto del ícono del acceso desatendido).
     operator: std::sync::Mutex<Option<String>>,
 }
@@ -37,6 +39,7 @@ impl WinPlatform {
             input: input::Injector::default(),
             bar: ui::Bar::default(),
             tray: tray::Tray::default(),
+            clipboard: clipboard::Clipboard::default(),
             operator: std::sync::Mutex::new(None),
         }
     }
@@ -111,5 +114,11 @@ impl Platform for WinPlatform {
     }
     fn notify(&self, msg: &str) {
         ui::info(msg);
+    }
+    fn clipboard_watch(&self, tx: mpsc::UnboundedSender<String>, stop: Arc<AtomicBool>) {
+        self.clipboard.watch(tx, stop);
+    }
+    fn clipboard_set(&self, text: &str) {
+        self.clipboard.set(text);
     }
 }

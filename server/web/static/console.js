@@ -49,6 +49,8 @@ const EVENT_LABELS = {
   session_ended: "Sesión terminada",
   device_connect: "El técnico pidió conectar al equipo",
   device_sas: "Ctrl+Alt+Supr",
+  clipboard_to_device: "El técnico pegó texto en el equipo",
+  clipboard_from_device: "Texto copiado en el equipo (le llegó al técnico)",
 };
 
 const EVENT_ICONS = {
@@ -64,6 +66,8 @@ const EVENT_ICONS = {
   session_ended: "player-stop",
   device_connect: "plug-connected",
   device_sas: "keyboard",
+  clipboard_to_device: "clipboard",
+  clipboard_from_device: "clipboard",
 };
 
 const END_REASONS = {
@@ -2113,9 +2117,13 @@ function connect() {
     let m;
     try { m = JSON.parse(ev.data); } catch { return; }
     if (m.type.startsWith("fs_")) { HQFiles.onMessage(m); return; }
+    if (m.type === "clipboard") { clipReceived(m.text); return; }
     if (m.type === "state") {
       setViewerState(m.state);
-      if (canControl()) HQFiles.onAvailable();
+      if (canControl()) {
+        HQFiles.onAvailable();
+        clipSync();
+      }
     }
     else if (m.type === "screen") { canvas.width = m.width; canvas.height = m.height; }
     else if (m.type === "ended") {
@@ -2217,12 +2225,22 @@ canvas.addEventListener("wheel", (ev) => {
 const validCode = (c) => /^[A-Za-z0-9]{1,32}$/.test(c);
 canvas.addEventListener("keydown", (ev) => {
   if (!validCode(ev.code) || !ev.key) return;
+  if (clip.on && ev.code === "KeyV" && (ev.ctrlKey || ev.metaKey) && !ev.altKey && canControl()) {
+    // Sin preventDefault: el navegador dispara «paste» con tu texto, que viaja al
+    // equipo antes que la V (ver pasteDone).
+    if (!clip.paste) {
+      viewer.pressed.add(ev.code);
+      clip.paste = { key: ev.key.slice(0, 32), timer: setTimeout(() => pasteDone(""), 300) };
+    }
+    return;
+  }
   ev.preventDefault();
   viewer.pressed.add(ev.code);
   send({ type: "input", kind: "keydown", code: ev.code, key: ev.key.slice(0, 32) });
 });
 canvas.addEventListener("keyup", (ev) => {
   if (!validCode(ev.code) || !ev.key) return;
+  if (ev.code === "KeyV" && clip.paste) pasteDone(""); // la V no puede subir antes de bajar
   ev.preventDefault();
   viewer.pressed.delete(ev.code);
   send({ type: "input", kind: "keyup", code: ev.code, key: ev.key.slice(0, 32) });
@@ -2305,6 +2323,93 @@ $("viewer-back").addEventListener("click", () => {
   if (HQFiles.busy() && !confirm("Hay transferencias en curso. Si sales del visor quedarán en pausa. ¿Salir?")) return;
   location.hash = listHash();
 });
+
+// ---------- Portapapeles (docs/protocolo.md) ----------
+// Lo que copias tú se pega en el equipo con Ctrl+V, y lo que copia el usuario del
+// equipo llega a tu portapapeles. Se apaga con el botón del visor (este navegador lo
+// recuerda); apagado, el equipo no manda nada.
+
+const CLIP_MAX = 64 * 1024; // bytes UTF-8 del texto, como el servidor
+const CLIP_MAX_MSG = 200 * 1024; // mensaje JSON completo
+const utf8Len = (s) => new TextEncoder().encode(s).length;
+const clip = { on: true, paste: null, incoming: null, noteTimer: null };
+try { clip.on = localStorage.getItem("oc.clipboard") !== "off"; } catch { /* sin almacenamiento */ }
+
+function clipSync() { send({ type: "clipboard_sync", enabled: clip.on }); }
+
+function renderClipButton() {
+  const b = $("viewer-clip");
+  b.classList.toggle("on", clip.on);
+  b.setAttribute("aria-pressed", String(clip.on));
+  setLabel(b, clip.on ? "Portapapeles" : "Portapapeles apagado", clip.on ? "clipboard" : "clipboard-off");
+  b.title = "Copiar y pegar entre tu equipo y el remoto: " + (clip.on ? "encendido" : "apagado");
+}
+renderClipButton();
+
+$("viewer-clip").addEventListener("click", () => {
+  clip.on = !clip.on;
+  try { localStorage.setItem("oc.clipboard", clip.on ? "on" : "off"); } catch { /* sin almacenamiento */ }
+  renderClipButton();
+  clipSync();
+  clipNote(clip.on ? "Portapapeles encendido." : "Portapapeles apagado: el equipo no te manda lo que copia.");
+  canvas.focus();
+});
+
+function clipNote(text, ask) {
+  const n = $("viewer-clip-note");
+  clearTimeout(clip.noteTimer);
+  n.textContent = text;
+  n.classList.toggle("ask", Boolean(ask));
+  n.classList.toggle("hidden", !text);
+  if (text) clip.noteTimer = setTimeout(() => { n.classList.add("hidden"); clip.incoming = null; }, ask ? 15000 : 3500);
+}
+
+// Si el navegador no deja escribir el portapapeles sin un clic, el aviso pide ese clic.
+$("viewer-clip-note").addEventListener("click", async () => {
+  if (!clip.incoming) return;
+  try {
+    await navigator.clipboard.writeText(clip.incoming);
+    clipNote("Copiado a tu portapapeles.");
+  } catch { clipNote("El navegador no dejó copiar el texto."); }
+  clip.incoming = null;
+  canvas.focus();
+});
+
+async function clipReceived(text) {
+  if (!clip.on || typeof text !== "string") return;
+  try {
+    await navigator.clipboard.writeText(text);
+    clipNote(`Copiado del equipo (${text.length} caracteres).`);
+  } catch {
+    clip.incoming = text;
+    clipNote("El equipo copió texto: haz clic aquí para pasarlo a tu portapapeles.", true);
+  }
+}
+
+// El navegador entrega tu portapapeles en «paste» (sin pedir permiso).
+document.addEventListener("paste", (ev) => {
+  if (!clip.paste) return;
+  ev.preventDefault();
+  pasteDone(ev.clipboardData ? ev.clipboardData.getData("text/plain") : "");
+});
+
+/** Manda el texto pegado (si hay) y después la V, para que el equipo pegue eso. */
+function pasteDone(text) {
+  const p = clip.paste;
+  if (!p) return;
+  clip.paste = null;
+  clearTimeout(p.timer);
+  const t = (text || "").replace(/\0/g, "");
+  if (t) {
+    const msg = JSON.stringify({ type: "clipboard", text: t });
+    if (utf8Len(t) > CLIP_MAX || utf8Len(msg) > CLIP_MAX_MSG) {
+      clipNote("El texto es demasiado largo para pegarlo en el equipo (máximo 64 KB).");
+    } else if (canControl()) {
+      viewer.ws.send(msg);
+    }
+  }
+  send({ type: "input", kind: "keydown", code: "KeyV", key: p.key });
+}
 
 HQFiles.init({
   sendText: (obj) => viewer.ws.send(JSON.stringify(obj)),

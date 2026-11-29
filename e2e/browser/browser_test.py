@@ -34,7 +34,8 @@ open(upload_src, "wb").write(os.urandom(3_300_000))
 
 with sync_playwright() as p:
     b = p.chromium.launch()
-    ctx = b.new_context(viewport={"width": 1500, "height": 900}, accept_downloads=True)
+    ctx = b.new_context(viewport={"width": 1500, "height": 900}, accept_downloads=True,
+                        permissions=["clipboard-read", "clipboard-write"])
     # El selector de "Guardar como" no se puede automatizar: se reemplaza por el
     # almacenamiento privado del origen (OPFS), que tiene la misma API de escritura.
     ctx.add_init_script("""
@@ -96,7 +97,10 @@ with sync_playwright() as p:
     open(exe, "wb").write(urllib.request.urlopen(req).read())
     log = open(f"{W}/agente.log", "w")
     # El programa del código se instala y termina; la sesión la atiende el servicio.
-    env = {**os.environ, "HOME": home, "HQ_DATA_DIR": f"{W}/datos"}
+    # El portapapeles del "equipo" es un archivo; lo de antes de la sesión no se envía.
+    clip_file = f"{W}/portapapeles.txt"
+    open(clip_file, "w", encoding="utf-8").write("de antes de la sesión")
+    env = {**os.environ, "HOME": home, "HQ_DATA_DIR": f"{W}/datos", "SOPORTE_CLIPBOARD_FILE": clip_file}
     subprocess.run([f"{W}/agent", exe], env=env, stderr=log, check=True, timeout=30)
     agent = subprocess.Popen([f"{W}/agent", "--service"], env=env, stderr=log)
 
@@ -109,6 +113,39 @@ with sync_playwright() as p:
     # Entrada: clic y tecla.
     page.click("#screen", position={"x": 100, "y": 80})
     page.keyboard.press("KeyA")
+
+    # Portapapeles: lo que pega el técnico llega al equipo antes que la V.
+    expect(page.locator("#viewer-clip")).to_have_attribute("aria-pressed", "true")
+    pasted = "hola desde la consola\nlínea 2"
+    page.evaluate("(t) => navigator.clipboard.writeText(t)", pasted)
+    page.click("#screen", position={"x": 100, "y": 80})
+    page.keyboard.press("Control+v")
+    for _ in range(50):
+        if open(clip_file, encoding="utf-8").read() == pasted:
+            break
+        time.sleep(0.1)
+    else:
+        raise AssertionError("lo pegado no llegó al equipo: " + repr(open(clip_file, encoding="utf-8").read()))
+    for _ in range(30):
+        alog = open(f"{W}/agente.log", encoding="utf-8").read()
+        if "tecla KeyV abajo" in alog:
+            break
+        time.sleep(0.1)
+    assert alog.index("recibido del técnico") < alog.index("tecla KeyV abajo"), "la V llegó antes que el texto"
+    assert pasted not in alog, "el agente registró el contenido del portapapeles"
+    # Lo que copia el usuario del equipo llega al portapapeles del técnico.
+    open(clip_file, "w", encoding="utf-8").write("copiado en el equipo")
+    expect(page.locator("#viewer-clip-note")).to_contain_text("Copiado del equipo", timeout=5000)
+    assert page.evaluate("navigator.clipboard.readText()") == "copiado en el equipo"
+    # Apagado, el equipo no manda nada.
+    page.click("#viewer-clip")
+    expect(page.locator("#viewer-clip")).to_have_attribute("aria-pressed", "false")
+    page.wait_for_timeout(300)
+    open(clip_file, "w", encoding="utf-8").write("no tiene que llegar")
+    page.wait_for_timeout(800)
+    assert page.evaluate("navigator.clipboard.readText()") == "copiado en el equipo", "llegó con el portapapeles apagado"
+    page.click("#viewer-clip")
+    expect(page.locator("#viewer-clip")).to_have_attribute("aria-pressed", "true")
 
     # Explorador.
     page.click("#viewer-files")

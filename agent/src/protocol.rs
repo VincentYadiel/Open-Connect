@@ -2,6 +2,11 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Portapapeles: tamaño máximo del texto (bytes UTF-8) y del mensaje JSON, como en
+/// `server/internal/relay/clipboard.go`.
+pub const MAX_CLIPBOARD_TEXT: usize = 64 << 10;
+pub const MAX_CLIPBOARD_MSG: usize = 200 << 10;
+
 /// Mensajes de texto que el servidor envía al agente.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
@@ -19,6 +24,15 @@ pub enum ServerMsg {
     Input(Input),
     Ended {
         reason: String,
+    },
+    /// Texto que pegó el técnico.
+    Clipboard {
+        text: String,
+    },
+    /// La consola enciende o apaga el envío de lo que copia el usuario.
+    #[serde(rename = "clipboard_sync")]
+    ClipboardSync {
+        enabled: bool,
     },
     // Archivos (docs/protocolo.md). El servidor ya validó el esquema.
     #[serde(rename = "fs_list")]
@@ -157,9 +171,20 @@ pub fn clean_name(s: &str) -> String {
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum AgentMsg<'a> {
-    Consent { granted: bool },
-    Screen { width: u32, height: u32 },
-    End { reason: &'a str },
+    Consent {
+        granted: bool,
+    },
+    Screen {
+        width: u32,
+        height: u32,
+    },
+    End {
+        reason: &'a str,
+    },
+    /// Texto que copió el usuario del equipo.
+    Clipboard {
+        text: &'a str,
+    },
 }
 
 impl AgentMsg<'_> {
@@ -168,9 +193,43 @@ impl AgentMsg<'_> {
     }
 }
 
+/// Si el texto copiado se puede enviar: no vacío, sin NUL y dentro de los límites.
+pub fn clipboard_msg(text: &str) -> Option<String> {
+    if text.is_empty() || text.len() > MAX_CLIPBOARD_TEXT || text.contains('\0') {
+        return None;
+    }
+    let json = AgentMsg::Clipboard { text }.to_json();
+    (json.len() <= MAX_CLIPBOARD_MSG).then_some(json)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clipboard_messages() {
+        let m: ServerMsg =
+            serde_json::from_str(r#"{"type":"clipboard","text":"hola\nchau"}"#).unwrap();
+        assert_eq!(
+            m,
+            ServerMsg::Clipboard {
+                text: "hola\nchau".into()
+            }
+        );
+        let m: ServerMsg =
+            serde_json::from_str(r#"{"type":"clipboard_sync","enabled":true}"#).unwrap();
+        assert_eq!(m, ServerMsg::ClipboardSync { enabled: true });
+        assert_eq!(
+            clipboard_msg("ñ").as_deref(),
+            Some(r#"{"type":"clipboard","text":"ñ"}"#)
+        );
+        assert!(clipboard_msg("").is_none());
+        assert!(clipboard_msg("a\0b").is_none());
+        assert!(clipboard_msg(&"a".repeat(MAX_CLIPBOARD_TEXT + 1)).is_none());
+        assert!(clipboard_msg(&"a".repeat(MAX_CLIPBOARD_TEXT)).is_some());
+        // Muchos caracteres de control: el JSON escapado pasaría del máximo.
+        assert!(clipboard_msg(&"\u{1}".repeat(MAX_CLIPBOARD_TEXT)).is_none());
+    }
 
     #[test]
     fn parses_server_messages() {

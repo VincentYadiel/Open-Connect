@@ -13,7 +13,7 @@ use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest, http::H
 
 use crate::logf;
 use crate::overlay::Payload;
-use crate::protocol::{Action, AgentMsg, ServerMsg};
+use crate::protocol::{self, Action, AgentMsg, ServerMsg};
 use crate::transfers::{self, Transfers};
 
 /// Último cuadro JPEG disponible (gana el último: el canal `watch` guarda uno solo).
@@ -40,6 +40,11 @@ pub trait Platform: Send + Sync + 'static {
     fn hide_indicator(&self) {}
     /// Mensaje informativo bloqueante.
     fn notify(&self, msg: &str);
+    /// Portapapeles: vigila en su propio hilo y manda por `tx` cada texto nuevo que
+    /// copie el usuario (no lo que había antes ni lo que puso `clipboard_set`), hasta `stop`.
+    fn clipboard_watch(&self, _tx: mpsc::UnboundedSender<String>, _stop: Arc<AtomicBool>) {}
+    /// Pone en el portapapeles el texto que pegó el técnico.
+    fn clipboard_set(&self, _text: &str) {}
 }
 
 /// Sesión con código (el usuario da permiso cada vez y ve la barra) o acceso
@@ -165,6 +170,11 @@ pub async fn run_ws<P: Platform>(
     let (fdata_tx, mut fdata_rx) = mpsc::channel::<Message>(16);
     let (fctrl_tx, mut fctrl_rx) = mpsc::unbounded_channel::<Message>();
     let files = Transfers::new(fdata_tx, fctrl_tx);
+    // Portapapeles: lo que copia el usuario solo sale si la consola lo pidió
+    // (clipboard_sync) y sigue conectada.
+    let (clip_tx, mut clip_rx) = mpsc::unbounded_channel::<String>();
+    let mut clip_on = false;
+    let mut console_here = false;
 
     let outcome = loop {
         tokio::select! {
@@ -208,8 +218,11 @@ pub async fn run_ws<P: Platform>(
                         if let Some(c) = console {
                             let name = operator.map(|o| crate::protocol::clean_name(&o)).filter(|o| !o.is_empty());
                             platform.set_console(c, name);
+                            console_here = c;
                             if !c {
                                 files.pause_all();
+                                // Una consola nueva tiene que volver a pedirlo.
+                                clip_on = false;
                             }
                         }
                     }
@@ -223,6 +236,15 @@ pub async fn run_ws<P: Platform>(
                         }
                     }
                     ServerMsg::Ended { reason } => break Outcome::Ended(reason),
+                    ServerMsg::Clipboard { text } => {
+                        if consented {
+                            platform.clipboard_set(&text);
+                        }
+                    }
+                    ServerMsg::ClipboardSync { enabled } => {
+                        logf!("portapapeles: sincronización {}", if enabled { "encendida" } else { "apagada" });
+                        clip_on = enabled;
+                    }
                     // Archivos: solo con consentimiento local.
                     _ if !consented => logf!("archivos antes del consentimiento: ignorado"),
                     ServerMsg::FsList { req, path } => files.list(req, path),
@@ -240,6 +262,7 @@ pub async fn run_ws<P: Platform>(
                 if granted {
                     consented = true;
                     let (w, h) = platform.start_capture(frame_tx.clone(), stop.clone());
+                    platform.clipboard_watch(clip_tx.clone(), stop.clone());
                     let scr = AgentMsg::Screen { width: w, height: h }.to_json();
                     if sink.send(Message::text(scr)).await.is_err() { break Outcome::Disconnected; }
                     match &mode {
@@ -248,6 +271,18 @@ pub async fn run_ws<P: Platform>(
                     }
                 }
                 // Si se rechaza, el servidor termina la sesión y llega `ended`.
+            }
+            Some(text) = clip_rx.recv() => {
+                if !(consented && clip_on && console_here) {
+                    continue;
+                }
+                match protocol::clipboard_msg(&text) {
+                    Some(json) => {
+                        logf!("portapapeles: enviado al técnico ({} bytes)", text.len());
+                        if sink.send(Message::text(json)).await.is_err() { break Outcome::Disconnected; }
+                    }
+                    None => logf!("portapapeles: texto de {} bytes no enviado (vacío, con NUL o demasiado largo)", text.len()),
+                }
             }
             Some(m) = fctrl_rx.recv() => {
                 if sink.send(m).await.is_err() { break Outcome::Disconnected; }

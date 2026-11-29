@@ -286,3 +286,7 @@ button.sm.icon-only { padding: 3px 6px; }
 .limits-note { display: flex; gap: 6px; align-items: flex-start; margin: 0 0 10px; padding: 6px 10px; border-radius: var(--radius);
   background: var(--warn-soft); color: var(--warn); font-size: .82rem; }
 .limits-note .ic { margin-top: 2px; }
+#viewer-clip.on { background: var(--blue-soft); border-color: var(--blue); }
+.clip-note { border: 0; background: var(--ok-soft); color: var(--ok); font-size: .8rem; padding: 3px 10px; border-radius: 12px;
+  max-width: 340px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clip-note.ask { background: var(--warn-soft); color: var(--warn); cursor: pointer; }
