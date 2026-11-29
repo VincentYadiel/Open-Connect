@@ -2,6 +2,8 @@ module soporte/server
 
 go 1.27.0
 
+toolchain go1.27.4
+
 require (
 	github.com/coder/websocket v1.8.15
 	github.com/go-webauthn/webauthn v0.18.2
