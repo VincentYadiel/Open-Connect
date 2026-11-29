@@ -1,0 +1,35 @@
+# Modo "direct": DNS normal (Namecheap, Bluehost, etc.) con registros A hacia la IP del
+# servidor. Caddy saca solo los certificados de Let's Encrypt (puertos 80 y 443
+# abiertos). La IP del cliente es la de la conexión: no se confía en ninguna cabecera.
+{
+	admin off
+	email {$ACME_EMAIL}
+}
+
+(proxy) {
+	reverse_proxy server:8080 {
+		header_up X-Real-IP {remote_host}
+		header_up -X-Forwarded-For
+		header_up -CF-Connecting-IP
+	}
+	header Strict-Transport-Security "max-age=31536000"
+	log {
+		output stdout
+		format json
+	}
+}
+
+# El nombre actual de la ayuda y los viejos (mudanza de dominio): PUBLIC_SITES.
+{$PUBLIC_SITES} {
+	request_body {
+		max_size 64KB
+	}
+	import proxy
+}
+
+{$CONSOLE_HOST} {
+	request_body {
+		max_size 64KB
+	}
+	import proxy
+}

@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Administración de Open Connect sin Docker (como root):
+#   open-connect-admin create-operator --username ana --role admin
+#   open-connect-admin reset-password --username ana   (olvidó la contraseña o el TOTP)
+#   open-connect-admin reset-totp --username ana
+#   open-connect-admin set-role --username ana --role technician
+# Lee la misma configuración y los mismos secretos que el servicio.
+set -euo pipefail
+[[ $EUID -eq 0 ]] || { echo "corre como root (sudo open-connect-admin …)" >&2; exit 1; }
+set -a
+# shellcheck disable=SC1091
+source /etc/open-connect/open-connect.env
+set +a
+export DB_PASSWORD_FILE=/etc/open-connect/secrets/db_password
+export TOTP_ENC_KEY_FILE=/etc/open-connect/secrets/totp_enc_key
+exec /usr/local/lib/open-connect/server admin "$@"

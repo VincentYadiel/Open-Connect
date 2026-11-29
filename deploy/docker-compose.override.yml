@@ -1,0 +1,12 @@
+# Solo en el repositorio (desarrollo y laboratorio): docker compose lo carga solo y
+# compila la imagen del server en vez de bajarla. El paquete de instalación con Docker
+# no lo trae: ahí la imagen se baja del registro (OC_IMAGE).
+services:
+  server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        # Clave de respaldo de actualizaciones para agentes instalados antes de que el
+        # servidor mandara la suya (solo el laboratorio la usa).
+        OC_UPDATE_PUBKEY: ${OC_UPDATE_PUBKEY:-}

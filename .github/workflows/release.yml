@@ -1,0 +1,66 @@
+# Publica una versión al empujar una etiqueta vX.Y.Z (debe coincidir con agent/Cargo.toml):
+#   - imagen ghcr.io/<dueño>/open-connect:<versión> y :latest
+#   - Release con install.sh, los paquetes Docker y Linux, OpenConnect.exe y sus .sha256
+# El instalador de una línea usa github.com/<dueño>/<repo>/releases/latest/download/install.sh
+# y baja los paquetes de esta misma versión.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
+      - name: Versión
+        id: v
+        run: |
+          v="$(sed -n 's/^version = "\(.*\)"/\1/p' agent/Cargo.toml | head -1)"
+          [[ "$GITHUB_REF_NAME" == "v$v" ]] || { echo "la etiqueta $GITHUB_REF_NAME no coincide con agent/Cargo.toml ($v)"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          # GHCR solo acepta minúsculas.
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Imagen
+        env:
+          OC_IMAGE_REPO: ${{ steps.v.outputs.image }}
+        run: deploy/scripts/publish-image.sh
+
+      - name: Escanear la imagen (Trivy)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image \
+            --quiet --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "${{ steps.v.outputs.image }}:${{ steps.v.outputs.version }}"
+
+      - name: Paquetes
+        env:
+          OC_IMAGE_REPO: ${{ steps.v.outputs.image }}
+          OC_RELEASE_BASE: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}
+        run: deploy/scripts/build-release.sh
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "Open Connect ${{ steps.v.outputs.version }}" \
+            --generate-notes dist/latest/download/*

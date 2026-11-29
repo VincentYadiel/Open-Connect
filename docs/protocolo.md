@@ -1,0 +1,138 @@
+# Protocolo WebSocket (agente ↔ servidor ↔ consola)
+
+El servidor es un relay que **valida todo** lo que pasa: esquema estricto, tamaños máximos y compuerta de consentimiento (nada de video, entrada ni archivos antes de `consented`).
+
+## Frames binarios: canales
+
+El primer byte indica el canal:
+
+| Byte | Canal | Sentido | Contenido después del byte |
+|---|---|---|---|
+| `0x01` | Video | agente → consola | Un cuadro JPEG. El servidor guarda solo el último cuadro. |
+| `0x02` | Archivo | ambos | `u32 LE id` · `u64 LE offset` · datos (hasta 256 KiB). Nunca se descarta. |
+
+## Mensajes de texto (JSON)
+
+### Sesión (etapa 1)
+
+- Agente → servidor: `consent{granted}`, `screen{width,height}`, `end{reason}`.
+- Consola → servidor: `input{kind,…}`, `end`.
+- Servidor → ambos: `state{state,console?,agent?,operator?}`, `ended{reason}`; a la consola, `screen`.
+
+### Archivos (etapa 2, parte B)
+
+`req` identifica una petición de listado; `id` identifica una transferencia (u32 elegido por la consola, único por sesión). Las rutas son de Windows, absolutas (`C:\Users\ana\Desktop`). La ruta vacía `""` significa "raíz": las unidades y las carpetas conocidas del usuario.
+
+**Consola → agente**
+
+| Tipo | Campos | Qué hace |
+|---|---|---|
+| `fs_list` | `req`, `path` | Listar una carpeta. |
+| `fs_download` | `id`, `path`, `offset` | Enviar un archivo desde `offset` (reanudación). Si `path` es una carpeta, se envía como `.zip` (sin reanudación). |
+| `fs_upload` | `id`, `dir`, `name`, `size`, `overwrite` | Preparar la recepción de un archivo en `dir`. |
+| `fs_upload_done` | `id`, `sha256` | Ya se enviaron todos los bytes; `sha256` es el del archivo completo. |
+| `fs_cancel` | `id` | Cancelar una transferencia en cualquier sentido. |
+| `fs_ack` | `id`, `offset` | Control de flujo de una descarga: bytes ya escritos en disco. |
+
+**Agente → consola**
+
+| Tipo | Campos | Qué significa |
+|---|---|---|
+| `fs_list_result` | `req`, `path`, `entries[{name,dir,size,mtime,path?}]`, `error?` | Contenido de la carpeta (hasta 20 000 entradas). En la raíz (`path` vacío) cada entrada es una unidad o carpeta conocida: `name` es una etiqueta (`C:`, `Escritorio`) y `path` la ruta absoluta. Fuera de la raíz, `path` no se envía y `name` es un nombre de archivo válido. |
+| `fs_download_start` | `id`, `name`, `size`, `offset`, `zip` | Empieza el envío. En un `.zip`, `size` es -1 (desconocido). |
+| `fs_download_done` | `id`, `sha256` | Terminó; hash del archivo completo. |
+| `fs_upload_ready` | `id`, `offset` | Listo para recibir desde `offset`. Si hay una subida parcial previa del mismo archivo, `offset` > 0 y la consola reanuda desde ahí. |
+| `fs_upload_result` | `id`, `ok`, `path?`, `error?` | Resultado final de una subida (hash verificado y archivo renombrado). |
+| `fs_error` | `id`, `error`, `code?` | Falla de una transferencia. `code: "exists"` = el destino ya existe y `overwrite` era falso. |
+| `fs_ack` | `id`, `offset` | Control de flujo de una subida: bytes ya escritos. |
+
+### Control de flujo
+
+Quien envía datos no deja más de **4 MiB** sin confirmar (`offset` enviado − último `fs_ack`). El receptor confirma al menos cada 1 MiB. Así la memoria del servidor queda acotada y el video no se ahoga. Si un lado excede la ventana, el servidor corta la sesión (`slow_peer`).
+
+### Reanudación
+
+- **Descarga**: si se corta, la consola vuelve a pedir `fs_download` con el `offset` que ya escribió.
+- **Subida**: el agente guarda los datos en `<nombre>.hqpart`. Al volver a pedir la misma subida (misma carpeta, nombre y tamaño), responde `fs_upload_ready` con el `offset` que tiene. Al terminar calcula el SHA-256 del archivo entero, lo compara con el de la consola y solo entonces lo renombra.
+
+### Auditoría
+
+El servidor registra `file_download` y `file_upload` al empezar (ruta, nombre, tamaño) y `file_transfer_done` o `file_transfer_failed` al terminar (con el SHA-256 o el error). **Nunca guarda el contenido.** Los listados de carpetas no se auditan.
+
+## Acceso desatendido (etapa 2, parte C)
+
+### Instalador e inscripción
+
+**Un solo programa (desde 2026-11-28):** al canjear un código, el overlay lleva `ticket` **y** `enroll` (token por la empresa del cliente de la sesión, o sin empresa). El programa, si el servicio no está instalado (o es de otra versión), se relanza con UAC (`--install`) para instalarse, muestra «Open Connect se instaló correctamente» y **termina**: el token de inscripción recuerda la sesión del código (`enrollment_tokens.session_id`), al inscribirse la sesión pasa a ser del equipo y, en cuanto el servicio se conecta (`Ready`, justo después de `ok`), el servidor gasta el ticket y le manda `connect` para esa sesión (`device_connect` con `via: code`). Así la atiende el auxiliar como SYSTEM (pantalla de bloqueo, UAC). Si ya estaba instalada esta versión, el programa atiende la sesión él mismo, sin ventana de permiso (como usuario: para bloqueo y UAC, usar **Conectar**). Si el cliente rechaza el UAC, la sesión sigue como antes, con la ventana de permiso. La consola ya no tiene botón de instalador; los endpoints siguen para pruebas.
+
+1. La consola pide `POST /api/installer {"company"}` (por empresa: el equipo se inscribe en la PC con su propio hostname, que se crea si no existe; reinstalar en la misma PC revoca la inscripción anterior, `device_replaced`) o `POST /api/clients/{id}/installer` (en una PC ya creada), y recibe `OpenConnect-Instalador.exe`: el mismo agente con un overlay que lleva `{"v":1,"server":"https://ayuda…","enroll":"<token>"}` (en lugar de `ticket`). El token es de un solo uso y vence en 24 h (`ENROLL_TTL`); el servidor guarda solo su SHA-256.
+2. En el equipo, el instalador pide UAC (es el consentimiento; no hay más cuadros, solo se avisa si falla), copia el programa sin overlay a `Program Files\Open Connect\OpenConnect.exe` y prepara `ProgramData\Open Connect\` con permisos solo para SYSTEM y Administradores.
+3. Genera una clave Ed25519 nueva e inscribe el equipo:
+   `POST /api/device/enroll {"token","public_key"(base64url, 32 bytes),"hostname","username","version"}` → `201 {"device_id"}`. Guarda `device.json` (`server`, `device_id`) y `device.key` (semilla de 32 bytes).
+4. Registra el servicio `OpenConnect` (automático, LocalSystem, se reinicia si se cae) y la entrada en Aplicaciones (`--uninstall`).
+
+### Presencia: `GET /ws/device`
+
+Conexión permanente del servicio. La autenticación va dentro del WebSocket:
+
+| Sentido | Mensaje |
+|---|---|
+| servidor → equipo | `{"type":"challenge","nonce":"<base64url 32 bytes>"}` |
+| equipo → servidor | `{"type":"auth","device_id","sig","user","version"}`; `sig` = Ed25519 sobre `"OpenConnect-device-auth-v1\n" + host público + "\n" + nonce` |
+| servidor → equipo | `{"type":"ok"}`, o cierre 1008 si falla (cuenta en el límite por IP) |
+| equipo → servidor | `{"type":"status","user","version"}` cuando cambia el usuario con sesión |
+| servidor → equipo | `{"type":"connect","session_id","ws_url","ws_token","operator"}` |
+| equipo → servidor | `{"type":"connect_failed","session_id","reason":"no_user"\|"launch_failed"}` |
+| servidor → equipo | `{"type":"update","version","sha256","sig","url","token"}`: actualizar (ver abajo) |
+| equipo → servidor | `{"type":"update_failed","reason":"rejected"|"download"|"install"}`: la actualización no se instaló (auditoría `device_update_failed`) |
+| servidor → equipo | `{"type":"sas"}`: Ctrl+Alt+Supr; la consola lo pide con `POST /api/sessions/{id}/sas` (solo sesiones de equipos instalados y en curso; auditoría `device_sas`) |
+| equipo → servidor | `{"type":"uninstall"}`: el desinstalador avisa; el servidor revoca el equipo, corta su sesión y cierra |
+
+- Una sola conexión por equipo: la nueva cierra la vieja. El servidor manda ping cada 30 s; el equipo reconecta con espera de 2 a 60 s.
+- Un equipo revocado ya no pasa la autenticación.
+- Si la presencia se cae (servicio detenido, desinstalado o sin red), el servidor termina la sesión de control en curso con `device_offline`: no se puede seguir ni retomar sin el servicio en línea.
+
+### Conectar
+
+1. La consola pide `POST /api/devices/{id}/connect`. Exige que el equipo esté en línea. Si ya hay una sesión conectada con ese equipo, se retoma; si no, el servidor crea una sesión en estado `redeemed` (sin código, con `device_id`) y un token WS de un solo uso (60 s).
+2. El servicio valida la orden (`ws_url` del mismo servidor y con TLS) y lanza `OpenConnect.exe --helper` en la sesión del usuario de la consola, con la orden por su entrada estándar.
+3. El auxiliar se conecta a `/ws/agent` como cualquier agente y manda `consent` sin mostrar ventana; la auditoría lo registra como `consent_granted` con `"via":"install"`. Mientras dura, se ve el ícono de Open Connect junto al reloj.
+4. El servicio lanza el auxiliar **siempre como SYSTEM** en la sesión de la consola (con el entorno del usuario conectado, si hay). Así también funciona sin nadie en Windows (recién reiniciado), con la PC bloqueada y con avisos de UAC. El auxiliar sigue el escritorio de entrada (Winlogon ↔ Default) en sus hilos de captura y de entrada, así el técnico ve la pantalla de inicio de sesión y puede escribir la contraseña. Solo si no hay ninguna sesión de consola responde `connect_failed` (`device_no_user`).
+
+### Marca propia
+
+- Overlay: `"brand"` con el nombre del producto. Solo se agrega si el agente publicado es **0.10.0 o mayor**
+  (los anteriores rechazan campos desconocidos). El programa del código lo usa en sus avisos; al instalarse lo
+  guarda en `brand.json` de la carpeta de datos y en la entrada de Aplicaciones.
+- Presencia, servidor → equipo, justo después de `ok` y cada vez que cambia el nombre o el logo:
+  `{"type":"brand","name":"Soporte Acme","icon_sha256":"<hex o vacío>"}`. Los agentes viejos lo ignoran.
+- Si el hash cambió, el servicio baja `GET /api/device/brand-icon?v=<hash>` (mismo servidor, TLS, sin
+  redirecciones, hasta 1 MB), comprueba que sea un `.ico` con ese SHA-256 y lo guarda como `brand.ico`;
+  luego actualiza Aplicaciones (`DisplayName`, `Publisher`, `DisplayIcon`). Hash vacío = ícono de Open Connect.
+- El proceso auxiliar (SYSTEM) lee `brand.json` y `brand.ico` para la barra, el ícono junto al reloj y los avisos.
+
+### Mudanza de dominio
+
+- El servidor acepta el nombre actual de la ayuda y los viejos de `PUBLIC_HOST_ALIASES`. La firma de la
+  presencia cubre el nombre por el que se conectó el equipo.
+- Si se conectó por uno viejo, después de `brand` recibe `{"type":"move","server":"https://nuevo"}`; las
+  órdenes de conectar y actualizar siguen usando el nombre por el que está conectado.
+- El agente (0.11.0+) valida la dirección, **se autentica en el nombre nuevo** y solo si ese servidor
+  reconoce su clave lo guarda en `device.json` y se reconecta. Si no, lo rechaza y sigue donde estaba.
+- `devices.last_host` guarda el último nombre usado; la consola marca los equipos «mudándose».
+  Auditoría: `device_moved` (`from`, `to`) cuando llega por el nombre nuevo.
+
+### Actualización desde la consola
+
+1. El server firma el agente publicado con su clave (`UPDATE_SIGNING_KEY`) y la versión de `OpenConnect.exe.version` (la imagen Docker trae los dos; `publish-agent.sh` los deja en `/agent-custom`). Manifiesto: `{"version","sha256","sig"}`, `sig` = Ed25519 sobre `"OpenConnect-update-v1\n" + versión + "\n" + sha256 en hex`. Sin clave de firma se usa un `OpenConnect.exe.json` firmado aparte. La clave pública viaja en el overlay de instalación (`"update_key"`, hex) y el agente la guarda en `device.json`.
+2. La consola muestra la versión publicada (`GET /api/agent/latest`) y un botón **Actualizar** en los equipos en línea con otra versión: `POST /api/devices/{id}/update` → `{"type":"update",...}` por la presencia, con un permiso de descarga de un solo uso (10 min, en memoria). **Una a la vez por equipo**: mientras está en curso (hasta que el equipo reporta la versión nueva, avisa `update_failed` o pasan 3 min) otra orden responde 409 y la consola muestra «actualizando…» sin botón. El agente además ignora una segunda orden en el mismo proceso.
+3. El servicio comprueba **la firma con su clave pública y que la versión sea mayor que la suya**, descarga `GET /api/device/agent` (permiso en `Authorization: Bearer`, nunca en la URL) del mismo servidor y comprueba el SHA-256.
+4. Renombra el `.exe` en uso a `.old`, pone el nuevo en su lugar, actualiza `DisplayVersion` y termina; el administrador de servicios lo vuelve a arrancar a los 5 s con la versión nueva, que borra el `.old` y reporta su versión por la presencia.
+
+### Auditoría
+
+`installer_created`, `device_enrolled`, `device_enroll_failed`, `device_online`, `device_offline`, `device_auth_failed`, `device_connect`, `device_revoked`, `device_uninstalled`, `device_replaced`, `device_sas`, `device_update` (de qué versión a cuál), `device_update_failed`. Marca: `brand_updated`, `brand_image_set`,
+`brand_image_removed` (con `kind`: `logo` o `background`). Seguridad: `security_updated` (minutos de inactividad y redes de la
+consola). Avisos: `webhook_added`, `webhook_removed` (con
+el dominio, nunca la URL completa). PCs: `client_deleted` (con `client_id`, `name`, `company`,
+`devices_revoked`; antes van los `device_revoked` y el fin de sus sesiones).

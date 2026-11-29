@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1" # los lunes: dependencias con fallas nuevas
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Servidor (Go)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Formato
+        run: |
+          out="$(gofmt -l server)"
+          [[ -z "$out" ]] || { echo "sin gofmt:"; echo "$out"; exit 1; }
+      - name: go vet
+        working-directory: server
+        run: go vet ./...
+      - name: Pruebas (con Postgres en Docker)
+        working-directory: server
+        env:
+          REQUIRE_DB: "1"
+        run: go test -count=1 ./...
+
+  agent:
+    name: Agente (Rust)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Pruebas (Linux, plataforma simulada)
+        working-directory: agent
+        run: cargo test --locked
+      - name: Windows (clippy, compilación cruzada)
+        run: agent/build-windows.sh check
+
+  scripts:
+    name: Scripts
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck -S warning deploy/linux/open-connect-admin
+
+  security:
+    name: Revisión de seguridad
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Dependencias, permisos de rutas y fuzzing
+        run: scripts/security-check.sh

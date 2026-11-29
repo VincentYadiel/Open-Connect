@@ -1,0 +1,117 @@
+# Open Connect: server + Postgres + Caddy. Se configura con .env, que crea setup.sh
+# (ver docs/instalacion.md). La imagen del server se baja de OC_IMAGE; en el repositorio,
+# docker-compose.override.yml la compila en su lugar.
+# Proyecto «open-connect» (las instalaciones viejas fijan COMPOSE_PROJECT_NAME en .env).
+name: open-connect
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: soporte
+      POSTGRES_DB: soporte
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [backend]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U soporte -d soporte"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  server:
+    image: ${OC_IMAGE:-open-connect-server:local}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://soporte@postgres:5432/soporte?sslmode=disable
+      DB_PASSWORD_FILE: /run/secrets/db_password
+      PEPPER_FILE: /run/secrets/pepper
+      TOTP_ENC_KEY_FILE: /run/secrets/totp_enc_key
+      UPDATE_SIGNING_KEY_FILE: /run/secrets/update_signing_key
+      SETUP_CODE_FILE: /run/secrets/setup_code
+      PUBLIC_HOST: ${PUBLIC_HOST:?falta PUBLIC_HOST en deploy/.env}
+      # Nombres viejos de la ayuda, mientras las PCs se mudan al nuevo (los pone setup.sh).
+      PUBLIC_HOST_ALIASES: ${PUBLIC_HOST_ALIASES:-}
+      CONSOLE_HOST: ${CONSOLE_HOST:?falta CONSOLE_HOST en deploy/.env}
+      CONSOLE_ALLOWED_CIDRS: ${CONSOLE_ALLOWED_CIDRS:-}
+      WEBHOOK_ALLOW_PRIVATE: ${WEBHOOK_ALLOW_PRIVATE:-}
+      TRUSTED_PROXY_CIDRS: 172.30.10.10/32
+      CLIENT_IP_HEADER: X-Real-IP
+      # El agente viene dentro de la imagen; /agent-custom permite usar otro compilado aparte.
+      AGENT_EXE_PATH: ${AGENT_EXE_PATH:-/agent/OpenConnect.exe}
+      CODE_TTL: ${CODE_TTL:-10m}
+      AUDIT_RETENTION: ${AUDIT_RETENTION:-8760h}
+    secrets: [db_password, pepper, totp_enc_key, update_signing_key, setup_code]
+    volumes:
+      - ${SOPORTE_DATA_DIR:?falta SOPORTE_DATA_DIR en deploy/.env}/agent:/agent-custom:ro
+    networks:
+      backend: {}
+      frontend:
+        ipv4_address: 172.30.10.20
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "/server", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    depends_on:
+      server:
+        condition: service_healthy
+    ports:
+      # tunnel: solo 127.0.0.1 (cloudflared). cloudflare y direct: 0.0.0.0 (los fija setup.sh).
+      - "${HTTPS_BIND:-127.0.0.1:443}:443"
+      - "${HTTP_BIND:-127.0.0.1:8880}:80"
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST}
+      PUBLIC_SITES: ${PUBLIC_SITES:-${PUBLIC_HOST}}
+      CONSOLE_HOST: ${CONSOLE_HOST}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./caddy/${PROXY_MODE:-tunnel}.Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${SOPORTE_DATA_DIR}/cloudflare:/certs:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      frontend:
+        ipv4_address: 172.30.10.10
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  backend:
+    internal: true
+  frontend:
+    ipam:
+      config:
+        - subnet: 172.30.10.0/24
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
+
+secrets:
+  db_password:
+    file: ${SOPORTE_DATA_DIR}/secrets/db_password
+  pepper:
+    file: ${SOPORTE_DATA_DIR}/secrets/pepper
+  totp_enc_key:
+    file: ${SOPORTE_DATA_DIR}/secrets/totp_enc_key
+  update_signing_key:
+    file: ${SOPORTE_DATA_DIR}/secrets/update_signing_key
+  setup_code:
+    file: ${SOPORTE_DATA_DIR}/secrets/setup_code

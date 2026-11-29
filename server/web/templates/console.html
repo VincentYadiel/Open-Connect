@@ -1,0 +1,329 @@
+{{define "mark"}}{{if .LogoURL}}<img class="brand-logo" src="{{.LogoURL}}" alt="">{{else}}<span class="brand-mark">{{.Initials}}</span>{{end}}{{end}}<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{.B.Name}} · Consola</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/console.css">
+<link rel="stylesheet" href="/brand.css">
+<script src="/static/sha256.js" defer></script>
+<script src="/static/files.js" defer></script>
+<script src="/static/console.js" defer></script>
+</head>
+<body class="console" data-brand="{{.B.Name}}">
+
+<!-- Login -->
+<section id="view-login" class="login hidden">
+  <form id="login-form" class="card login-card">
+    <div class="login-brand">{{template "mark" .B}}<span class="brand-name">{{.B.Name}}</span></div>
+    <p class="muted">Consola del técnico</p>
+    <label>Usuario <input name="username" autocomplete="username" required></label>
+    <label>Contraseña <input name="password" type="password" autocomplete="current-password" required></label>
+    <label>Código de la app de autenticación
+      <input name="totp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6">
+    </label>
+    <p class="muted small">Si entras por primera vez con una contraseña temporal, deja el código vacío.</p>
+    <button type="submit" class="primary wide">Entrar</button>
+    <button id="login-passkey" type="button" class="ghost wide">Entrar con passkey (en lugar del código)</button>
+    <p id="login-error" class="error" role="alert"></p>
+    {{if .B.Credit}}<p class="credit">con tecnología de Open Connect</p>{{end}}
+  </form>
+</section>
+
+<!-- Primer ingreso con contraseña temporal: contraseña propia y TOTP -->
+<section id="view-account-setup" class="login hidden">
+  <form id="account-setup-form" class="card login-card setup-card">
+    <div class="login-brand">{{template "mark" .B}}<span class="brand-name">{{.B.Name}}</span></div>
+    <h2 class="setup-title">Configura tu cuenta</h2>
+    <p class="muted small">Hola, <strong id="as-user"></strong>. Elige tu contraseña y registra tu segundo factor (app de autenticación o passkey) para terminar.</p>
+    <label>Contraseña nueva (12 caracteres o más) <input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+    <label>Repetir la contraseña <input name="password2" type="password" autocomplete="new-password" minlength="12" required></label>
+    <div id="as-totp">
+      <p class="small">Escanea este código con tu app de autenticación (Google Authenticator, Microsoft Authenticator, Authy…):</p>
+      <img id="as-qr" class="totp-qr hidden" alt="Código QR para la app de autenticación">
+      <p class="muted small">Si no puedes escanearlo, en la app usa <strong>«Ingresar una clave de configuración»</strong> con esta clave:</p>
+      <p class="setup-secret"><code id="as-secret"></code></p>
+      <p class="muted small">Tipo: basada en tiempo. <a id="as-uri" href="#">Abrir en la app</a></p>
+      <label>Código de 6 dígitos de la app
+        <input name="totp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+      </label>
+      <p class="muted small">¿Prefieres una passkey (Windows Hello, Touch ID, llave de seguridad)?
+        <button id="as-passkey" type="button" class="link">Usar una passkey en lugar de la app</button></p>
+    </div>
+    <p id="as-passkey-ok" class="small hidden">Passkey registrada. Elige tu contraseña y pulsa «Guardar y entrar».</p>
+    <button type="submit" class="primary wide">Guardar y entrar</button>
+    <button id="as-logout" type="button" class="link">Salir</button>
+    <p id="as-error" class="error" role="alert"></p>
+  </form>
+</section>
+
+<!-- Primer arranque: crear el administrador -->
+<section id="view-setup" class="login hidden">
+  <form id="setup-form" class="card login-card setup-card">
+    <div class="login-brand">{{template "mark" .B}}<span class="brand-name">{{.B.Name}}</span></div>
+    <h2 class="setup-title">Crear el administrador</h2>
+    <div id="setup-step1">
+      <p class="muted small">Es la primera vez que se abre esta consola. Usa el código de instalación que mostró <code>setup.sh</code> (también está en <code>secrets/setup_code</code> de la carpeta de datos).</p>
+      <label>Código de instalación <input name="code" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX" required></label>
+      <label>Usuario <input name="username" autocomplete="username" pattern="[a-z0-9._\-]{3,32}" title="3 a 32 caracteres: a-z 0-9 . _ -" required></label>
+      <label>Nombre visible (opcional) <input name="name" maxlength="40" placeholder="Lo ve el cliente junto al reloj"></label>
+      <label>Contraseña (12 caracteres o más) <input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+      <label>Repetir la contraseña <input name="password2" type="password" autocomplete="new-password" minlength="12" required></label>
+      <button type="submit" class="primary wide">Continuar</button>
+    </div>
+    <div id="setup-step2" class="hidden">
+      <p class="small">Escanea este código con tu app de autenticación (Google Authenticator, Microsoft Authenticator, Authy…):</p>
+      <img id="setup-qr" class="totp-qr hidden" alt="Código QR para la app de autenticación">
+      <p class="muted small">Si no puedes escanearlo, en la app usa <strong>«Ingresar una clave de configuración»</strong> con esta clave:</p>
+      <p class="setup-secret"><code id="setup-secret"></code></p>
+      <p class="muted small">Cuenta: <span id="setup-account"></span> · Tipo: basada en tiempo. <a id="setup-uri" href="#">Abrir en la app</a></p>
+      <label>Código de 6 dígitos de la app
+        <input name="totp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6">
+      </label>
+      <button type="submit" class="primary wide">Crear administrador</button>
+    </div>
+    <p id="setup-error" class="error" role="alert"></p>
+  </form>
+</section>
+
+<!-- Aplicación -->
+<div id="view-app" class="app hidden">
+  <aside id="sidebar" class="sidebar" aria-label="Menú principal">
+    <div class="side-brand">
+      {{template "mark" .B}}
+      <span class="side-label brand-name">{{.B.Name}}</span>
+    </div>
+    <button id="side-toggle" type="button" class="side-toggle" aria-label="Contraer el menú" title="Contraer el menú">‹</button>
+    <nav class="side-nav">
+      <a href="#/" class="side-item" data-nav="panel" title="Panel">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 13l4-4M8 5.5h8"/></svg>
+        <span class="side-label">Panel</span>
+      </a>
+      <a href="#/equipos" class="side-item" data-nav="equipos" title="Equipos">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+        <span class="side-label">Equipos</span>
+        <span id="nav-count-equipos" class="side-count"></span>
+      </a>
+      <a href="#/sesiones" class="side-item" data-nav="sesiones" title="Sesiones">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        <span class="side-label">Sesiones</span>
+        <span id="nav-count-sesiones" class="side-count live"></span>
+      </a>
+      <a href="#/empresas" class="side-item" data-nav="empresas" title="Empresas">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V6l8-3v17M12 9h8v11M7 9h2M7 13h2M7 17h2M15 13h2M15 17h2M2 20h20"/></svg>
+        <span class="side-label">Empresas</span>
+      </a>
+      <a href="#/usuarios" class="side-item hidden" data-nav="usuarios" title="Usuarios" id="nav-usuarios">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-3.5 3.2-5.5 6.5-5.5s6 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c2 .7 3.2 2.5 3.5 5.2"/></svg>
+        <span class="side-label">Usuarios</span>
+      </a>
+      <a href="#/marca" class="side-item hidden" data-nav="marca" title="Marca" id="nav-marca">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.4 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/></svg>
+        <span class="side-label">Marca</span>
+      </a>
+      <a href="#/avisos" class="side-item hidden" data-nav="avisos" title="Avisos" id="nav-avisos">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/></svg>
+        <span class="side-label">Avisos</span>
+      </a>
+      <a href="#/seguridad" class="side-item hidden" data-nav="seguridad" title="Seguridad" id="nav-seguridad">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
+        <span class="side-label">Seguridad</span>
+      </a>
+    </nav>
+    <div class="side-foot side-label"><span id="side-version"></span>{{if .B.Credit}}<span class="credit">con tecnología de Open Connect</span>{{end}}</div>
+  </aside>
+
+  <div class="app-main">
+    <header class="topbar">
+      <div class="page-head">
+        <h1 id="list-title" class="page-title"></h1>
+        <span id="list-subtitle" class="page-sub"></span>
+      </div>
+      <span class="topbar-sep"></span>
+      <button id="new-client" type="button" class="ghost" title="Agregar una PC a mano (sin agente)">Agregar PC</button>
+      <button id="new-session" type="button" class="primary">+ Nueva sesión</button>
+      <div class="menu">
+        <button id="user-btn" type="button" class="user-btn" aria-haspopup="true">
+          <span id="avatar" class="avatar"></span><span id="who"></span><span class="chev">▾</span>
+        </button>
+        <div id="user-menu" class="menu-list hidden" role="menu">
+          <button id="menu-account" type="button" role="menuitem">Mi cuenta</button>
+          <button id="logout" type="button" role="menuitem">Salir</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main" class="main">
+      <div id="code-card" class="card code-card hidden">
+        <div>
+          <p class="muted">Pídele a <strong id="code-client"></strong> que entre a</p>
+          <p><strong id="code-url"></strong> y escriba:</p>
+        </div>
+        <p id="code" class="code"></p>
+        <div class="code-side">
+          <button id="code-copy" type="button" class="ghost">Copiar</button>
+          <p class="muted">Vence en <span id="countdown"></span></p>
+        </div>
+      </div>
+      <p id="list-error" class="error" role="alert"></p>
+      <div id="page"></div>
+    </main>
+  </div>
+
+  <!-- Detalle de una sesión -->
+  <aside id="detail" class="detail hidden" aria-label="Detalle de la sesión">
+    <div class="detail-head">
+      <h2>Sesión</h2>
+      <button id="detail-close" type="button" class="ghost" aria-label="Cerrar">✕</button>
+    </div>
+    <dl id="detail-info" class="detail-info"></dl>
+    <h3>Actividad</h3>
+    <ol id="detail-events" class="timeline"></ol>
+  </aside>
+</div>
+
+<!-- Menú de acciones de una fila -->
+<div id="row-menu" class="menu-list row-menu hidden" role="menu"></div>
+
+<!-- Visor -->
+<section id="view-viewer" class="viewer hidden">
+  <div class="viewer-bar">
+    <button id="viewer-back" type="button" class="ghost">← Volver</button>
+    <span id="viewer-state" class="badge"></span>
+    <span id="viewer-info" class="viewer-info"></span>
+    <span class="topbar-sep"></span>
+    <span id="viewer-stats" class="muted small"></span>
+    <button id="viewer-files" type="button" class="ghost" title="Explorador de archivos del equipo">Archivos</button>
+    <button id="viewer-scale" type="button" class="ghost" title="Ajustar a la ventana o tamaño real">Tamaño real</button>
+    <div class="menu">
+      <button id="viewer-keys" type="button" class="ghost" aria-haspopup="true">Teclas ▾</button>
+      <div id="keys-menu" class="menu-list hidden" role="menu">
+        <button type="button" data-combo="MetaLeft" role="menuitem">Windows</button>
+        <button type="button" data-combo="AltLeft+Tab" role="menuitem">Alt + Tab</button>
+        <button type="button" data-combo="ControlLeft+Escape" role="menuitem">Ctrl + Esc</button>
+        <button type="button" data-combo="ControlLeft+ShiftLeft+Escape" role="menuitem">Administrador de tareas</button>
+        <button type="button" data-combo="MetaLeft+KeyR" role="menuitem">Ejecutar (Win + R)</button>
+        <button type="button" data-combo="MetaLeft+KeyE" role="menuitem">Explorador (Win + E)</button>
+        <button type="button" data-combo="MetaLeft+KeyD" role="menuitem">Escritorio (Win + D)</button>
+        <button type="button" data-combo="MetaLeft+KeyL" role="menuitem">Bloquear (Win + L)</button>
+        <button id="keys-sas" type="button" class="hidden" role="menuitem">Ctrl + Alt + Supr</button>
+        <p id="keys-sas-note" class="menu-note">Ctrl+Alt+Supr solo está disponible en equipos instalados.</p>
+      </div>
+    </div>
+    <button id="viewer-full" type="button" class="ghost">Pantalla completa</button>
+    <button id="viewer-end" type="button" class="danger">Terminar</button>
+  </div>
+  <div class="viewer-body">
+    <div id="viewer-stage" class="viewer-stage fit">
+      <canvas id="screen" tabindex="0" width="1280" height="720"></canvas>
+      <div id="viewer-overlay" class="viewer-overlay"></div>
+    </div>
+    <aside id="files-panel" class="files-panel hidden" aria-label="Archivos del equipo">
+      <div class="files-head">
+        <strong>Archivos del equipo</strong>
+        <button id="files-close" type="button" class="ghost" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="files-nav">
+        <button id="files-home" type="button" class="ghost" title="Inicio: carpetas y unidades">⌂</button>
+        <button id="files-up" type="button" class="ghost" title="Carpeta superior" disabled>↑</button>
+        <button id="files-refresh" type="button" class="ghost" title="Actualizar">⟳</button>
+        <input id="files-path" type="text" placeholder="Inicio" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="files-actions">
+        <button id="files-download" type="button" class="primary" disabled>Descargar</button>
+        <button id="files-upload-btn" type="button" class="ghost" disabled>Subir archivos…</button>
+        <input id="files-input" type="file" multiple hidden>
+      </div>
+      <p id="files-status" class="muted small files-status"></p>
+      <div class="files-list">
+        <table><tbody id="files-body"></tbody></table>
+      </div>
+      <p class="muted small files-hint">Doble clic para abrir una carpeta o descargar un archivo; una carpeta se descarga como .zip. Arrastra archivos aquí para subirlos a la carpeta abierta.</p>
+      <div id="transfers-box" class="transfers-box hidden">
+        <div class="files-head">
+          <strong>Transferencias</strong>
+          <button id="transfers-clear" type="button" class="link">Limpiar terminadas</button>
+        </div>
+        <ul id="transfers" class="transfers"></ul>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- Diálogos -->
+<dialog id="dlg-session" class="dialog">
+  <form id="session-form" method="dialog">
+    <h2>Nueva sesión</h2>
+    <p class="muted small">Se crea un código de 6 dígitos. El cliente lo escribe en la página de ayuda, descarga el programa y queda instalado.</p>
+    <label>PC
+      <select id="session-client" name="client"></select>
+    </label>
+    <button id="session-new-client" type="button" class="link">+ Agregar PC nueva</button>
+    <label>Nota (opcional) <input name="note" maxlength="200" placeholder="Ej.: no imprime, revisar correo"></label>
+    <p id="session-error" class="error" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="ghost" data-close>Cancelar</button>
+      <button type="submit" class="primary">Crear código</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-client" class="dialog">
+  <form id="client-form" method="dialog">
+    <h2 id="client-form-title">Nueva PC</h2>
+    <label>Empresa (opcional) <input name="company" maxlength="80" list="companies" autocomplete="off"></label>
+    <datalist id="companies"></datalist>
+    <label>Nombre de la PC <input name="name" maxlength="80" required></label>
+    <label>Notas (opcional) <textarea name="notes" maxlength="1000" rows="3"></textarea></label>
+    <p id="client-error" class="error" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="ghost" data-close>Cancelar</button>
+      <button type="submit" class="primary">Guardar</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="dlg-idle" class="dialog">
+  <form method="dialog">
+    <h2>¿Sigues ahí?</h2>
+    <p>Por seguridad, la sesión se cierra por inactividad en <strong><span id="idle-left">60</span> s</strong>.</p>
+    <div class="dialog-actions">
+      <button id="idle-stay" type="button" class="primary">Seguir conectado</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-user" class="dialog">
+  <form id="user-form" method="dialog">
+    <h2 id="user-form-title">Nuevo usuario</h2>
+    <label>Usuario <input name="username" autocomplete="off" spellcheck="false" pattern="[a-z0-9._\-]{3,32}" title="3 a 32 caracteres: a-z 0-9 . _ -" required></label>
+    <label>Nombre visible (opcional) <input name="display_name" maxlength="40" placeholder="Lo ve el cliente junto al reloj"></label>
+    <label>Rol
+      <select name="role">
+        <option value="technician">Técnico: sesiones, equipos, empresas y auditoría</option>
+        <option value="admin">Administrador: además, usuarios, marca y configuración</option>
+      </select>
+    </label>
+    <p id="user-error" class="error" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="ghost" data-close>Cancelar</button>
+      <button type="submit" class="primary">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-temp" class="dialog">
+  <form method="dialog">
+    <h2 id="temp-title">Contraseña temporal</h2>
+    <p class="small">Pásale estos datos a <strong id="temp-user"></strong> por un canal seguro. <strong>No se vuelven a mostrar.</strong></p>
+    <p class="setup-secret"><code id="temp-password"></code></p>
+    <p class="muted small">Vence el <span id="temp-until"></span>. En el primer ingreso deja vacío el código de la app: la consola le pide elegir su contraseña y registrar su app de autenticación.</p>
+    <div class="dialog-actions">
+      <button id="temp-copy" type="button" class="ghost">Copiar</button>
+      <button type="submit" class="primary">Listo</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

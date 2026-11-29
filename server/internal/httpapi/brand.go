@@ -1,0 +1,189 @@
+package httpapi
+
+import (
+	"errors"
+	"io"
+	"mime"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"soporte/server/internal/app"
+	"soporte/server/internal/brand"
+	"soporte/server/internal/store"
+)
+
+// Marca propia: hoja de estilos, imágenes y la API del panel (solo administradores).
+
+// brandView son los datos de la marca que usan las plantillas.
+type brandView struct {
+	Name, Initials, LogoURL string
+	HelpTitle, HelpIntro    string
+	HelpFooter, ExeName     string
+	Credit                  bool
+}
+
+func viewOf(b brand.Brand) brandView {
+	v := brandView{
+		Name: b.ProductName(), Initials: b.Initials(), HelpTitle: b.HelpTitleText(), HelpIntro: b.HelpIntroText(),
+		HelpFooter: b.HelpFooterText(), ExeName: b.ExeName(), Credit: b.CreditVisible(),
+	}
+	if b.LogoSHA != "" {
+		v.LogoURL = "/brand/logo?v=" + b.LogoSHA
+	}
+	return v
+}
+
+// brandOf es la marca vigente (la de por defecto si el servidor no tiene servicio,
+// como en algunas pruebas).
+func (s *Server) brandOf(r *http.Request) brand.Brand {
+	if s.svc == nil {
+		return brand.Brand{}
+	}
+	return s.svc.Brand(r.Context())
+}
+
+// handleBrandCSS sirve las reglas de color y fondo (la CSP no permite estilos inline).
+func (s *Server) handleBrandCSS(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = io.WriteString(w, s.svc.Brand(r.Context()).CSS())
+}
+
+// serveAsset sirve una imagen de la marca. Con ?v=<sha256 vigente> se puede guardar
+// en caché para siempre (la URL cambia con la imagen).
+func (s *Server) serveAsset(kind string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		a, err := s.svc.BrandAsset(r.Context(), kind)
+		if errors.Is(err, store.ErrNotFound) {
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			s.internalError(w, "imagen de la marca", err)
+			return
+		}
+		h := w.Header()
+		h.Set("Content-Type", a.ContentType)
+		h.Set("Content-Length", strconv.Itoa(len(a.Data)))
+		h.Set("ETag", `"`+a.SHA256+`"`)
+		// Abierta sola (no dentro de una página) no puede hacer nada.
+		h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		if r.URL.Query().Get("v") == a.SHA256 {
+			h.Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			h.Set("Cache-Control", "no-cache")
+		}
+		if r.Header.Get("If-None-Match") == `"`+a.SHA256+`"` {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		_, _ = w.Write(a.Data)
+	}
+}
+
+// brandResp es lo que ve el panel: los datos guardados, los valores por defecto (para
+// mostrarlos como sugerencia) y las imágenes vigentes.
+type brandResp struct {
+	brand.Settings
+	LogoURL       string `json:"logo_url,omitempty"`
+	BackgroundURL string `json:"background_url,omitempty"`
+	ExeName       string `json:"exe_name"`
+	PublicURL     string `json:"public_url"`
+	Defaults      struct {
+		Name       string `json:"name"`
+		Color      string `json:"color"`
+		HelpTitle  string `json:"help_title"`
+		HelpIntro  string `json:"help_intro"`
+		HelpFooter string `json:"help_footer"`
+	} `json:"defaults"`
+}
+
+func (s *Server) brandResponse(b brand.Brand) brandResp {
+	r := brandResp{Settings: b.Settings, ExeName: b.ExeName(), PublicURL: s.cfg.PublicOrigin()}
+	if b.LogoSHA != "" {
+		r.LogoURL = "/brand/logo?v=" + b.LogoSHA
+	}
+	if b.BackgroundSHA != "" {
+		r.BackgroundURL = "/brand/background?v=" + b.BackgroundSHA
+	}
+	r.Defaults.Name, r.Defaults.Color = brand.DefaultName, brand.DefaultColor
+	r.Defaults.HelpTitle, r.Defaults.HelpIntro, r.Defaults.HelpFooter = brand.DefaultHelpTitle, brand.DefaultHelpIntro, brand.DefaultHelpFooter
+	return r
+}
+
+func (s *Server) handleGetBrand(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.brandResponse(s.svc.Brand(r.Context())))
+}
+
+func (s *Server) handleUpdateBrand(w http.ResponseWriter, r *http.Request) {
+	var set brand.Settings
+	if err := readJSON(w, r, &set); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	b, err := s.svc.UpdateBrand(r.Context(), operatorFrom(r), set, s.clientIP(r))
+	if err != nil {
+		s.userError(w, "guardar la marca", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.brandResponse(b))
+}
+
+func brandKind(r *http.Request) (string, bool) {
+	k := r.PathValue("kind")
+	return k, k == app.BrandLogo || k == app.BrandBackground
+}
+
+// handleSetBrandImage recibe la imagen como cuerpo crudo (image/png o image/jpeg).
+func (s *Server) handleSetBrandImage(w http.ResponseWriter, r *http.Request) {
+	kind, ok := brandKind(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if mt != "image/png" && mt != "image/jpeg" {
+		writeErr(w, http.StatusUnsupportedMediaType, brand.ErrImage.Error())
+		return
+	}
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, brand.MaxUploadBytes))
+	if err != nil {
+		writeErr(w, http.StatusRequestEntityTooLarge, brand.ErrImage.Error())
+		return
+	}
+	b, err := s.svc.SetBrandImage(r.Context(), operatorFrom(r), kind, data, s.clientIP(r))
+	if err != nil {
+		s.userError(w, "imagen de la marca", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.brandResponse(b))
+}
+
+func (s *Server) handleDeleteBrandImage(w http.ResponseWriter, r *http.Request) {
+	kind, ok := brandKind(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	b, err := s.svc.DeleteBrandImage(r.Context(), operatorFrom(r), kind, s.clientIP(r))
+	if err != nil {
+		s.userError(w, "imagen de la marca", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.brandResponse(b))
+}
+
+// downloadName es el nombre del programa del código: el de la marca propia o, sin
+// marca, AGENT_DOWNLOAD_NAME (OpenConnect.exe).
+func (s *Server) downloadName(r *http.Request) string {
+	if b := s.svc.Brand(r.Context()); b.ProductName() != brand.DefaultName {
+		return b.ExeName()
+	}
+	return s.cfg.AgentDownloadName
+}
+
+// installerFileName: «SoporteAcme.exe» → «SoporteAcme-Instalador.exe».
+func installerFileName(b brand.Brand) string {
+	return strings.TrimSuffix(b.ExeName(), ".exe") + "-Instalador.exe"
+}

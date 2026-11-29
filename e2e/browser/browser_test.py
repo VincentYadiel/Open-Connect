@@ -1,0 +1,431 @@
+# Prueba de navegador de la consola: login, sesión, visor, explorador, descarga,
+# descarga de carpeta (.zip), subida y reemplazo, entrada y fin; usuarios (alta con
+# contraseña temporal, primer ingreso, roles, desactivar) y passkeys (autenticador
+# virtual de Chromium: agregar, entrar, primer ingreso con passkey).
+import base64, hashlib, hmac, json, os, struct, subprocess, sys, time, urllib.request
+from playwright.sync_api import sync_playwright, expect
+
+BASE = "http://localhost:18080"
+PUBLIC = "http://127.0.0.1:18080"
+W = "/work"
+errors = []
+
+def totp(secret, step_off=0):
+    s = secret + "=" * (-len(secret) % 8)
+    k = base64.b32decode(s.upper())
+    c = struct.pack(">Q", int(time.time()) // 30 + step_off)
+    h = hmac.new(k, c, hashlib.sha1).digest(); o = h[-1] & 15
+    return "%06d" % ((struct.unpack(">I", h[o:o+4])[0] & 0x7fffffff) % 1000000)
+
+def sha(p):
+    return hashlib.sha256(open(p, "rb").read()).hexdigest()
+
+# Archivos del "equipo".
+home = f"{W}/home"; docs = f"{home}/Documents"
+os.makedirs(f"{docs}/Proyecto/sub", exist_ok=True)
+os.makedirs(f"{home}/Desktop", exist_ok=True)
+os.makedirs(f"{home}/Downloads", exist_ok=True)
+big = os.urandom(6_500_000)
+open(f"{docs}/grande.bin", "wb").write(big)
+open(f"{docs}/Proyecto/léeme.txt", "w").write("hola")
+open(f"{docs}/Proyecto/sub/b.txt", "w").write("chau")
+upload_src = f"{W}/para subir.bin"
+open(upload_src, "wb").write(os.urandom(3_300_000))
+
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    ctx = b.new_context(viewport={"width": 1500, "height": 900}, accept_downloads=True)
+    # El selector de "Guardar como" no se puede automatizar: se reemplaza por el
+    # almacenamiento privado del origen (OPFS), que tiene la misma API de escritura.
+    ctx.add_init_script("""
+      window.showSaveFilePicker = async ({suggestedName}) => {
+        const root = await navigator.storage.getDirectory();
+        return root.getFileHandle(suggestedName, {create: true});
+      };""")
+    page = ctx.new_page()
+    # 400: errores de validación provocados a propósito (se revisan en la interfaz).
+    page.on("console", lambda m: errors.append("consola: " + m.text) if m.type == "error" and not any(c in m.text for c in ("400", "401")) else None)
+    page.on("pageerror", lambda e: errors.append("excepción: " + str(e)))
+    page.on("dialog", lambda d: d.accept())
+
+    page.goto(BASE + "/")
+    # Asistente de primer arranque: crea el administrador "prueba".
+    expect(page.locator("#view-setup")).to_be_visible()
+    page.fill("#setup-form input[name=code]", "mal-cod-igo")
+    page.fill("#setup-form input[name=username]", "prueba")
+    page.fill("#setup-form input[name=name]", "Técnico de prueba")
+    page.fill("#setup-form input[name=password]", "una contraseña larga de prueba")
+    page.fill("#setup-form input[name=password2]", "una contraseña larga de prueba")
+    page.click("#setup-step1 button[type=submit]")
+    expect(page.locator("#setup-error")).to_contain_text("incorrecto")
+    page.fill("#setup-form input[name=code]", os.environ["SETUP_CODE"].lower())
+    page.click("#setup-step1 button[type=submit]")
+    expect(page.locator("#setup-step2")).to_be_visible()
+    expect(page.locator("#setup-qr")).to_be_visible()
+    assert page.evaluate("document.getElementById('setup-qr').naturalWidth") == 240, "QR del asistente"
+    secret = page.locator("#setup-secret").inner_text().replace(" ", "")
+    page.screenshot(path=f"{W}/0-asistente.png")
+    page.fill("#setup-form input[name=totp]", totp(secret))
+    page.click("#setup-step2 button[type=submit]")
+    expect(page.locator("#view-login")).to_be_visible()
+    expect(page.locator("#login-note")).to_contain_text("Administrador creado")
+    time.sleep(31 - (time.time() % 30))  # código TOTP nuevo para el login
+    page.fill("#login-form input[name=username]", "prueba")
+    page.fill("#login-form input[name=password]", "una contraseña larga de prueba")
+    page.fill("#login-form input[name=totp]", totp(secret))
+    page.click("#login-form button[type=submit]")
+    expect(page.locator("#who")).to_have_text("Técnico de prueba")
+
+    # Cliente nuevo y sesión para ese cliente.
+    page.click("#new-client")
+    page.fill("#client-form input[name=company]", "Acme")
+    page.fill("#client-form input[name=name]", "Ana Pérez")
+    page.click("#client-form button[type=submit]")
+    expect(page.locator("#list-title")).to_have_text("Ana Pérez")
+    page.click("#new-session")
+    page.fill("#session-form input[name=note]", "prueba de archivos")
+    page.click("#session-form button[type=submit]")
+    expect(page.locator("#code-card")).to_be_visible()
+    code = page.locator("#code").inner_text().replace(" ", "")
+    page.screenshot(path=f"{W}/1-consola.png")
+
+    # El "cliente" canjea el código y abre el agente.
+    req = urllib.request.Request(PUBLIC + "/api/public/redeem", data=f"code={code}".encode(),
+                                 headers={"Content-Type": "application/x-www-form-urlencoded"})
+    exe = f"{W}/OpenConnect.exe"
+    open(exe, "wb").write(urllib.request.urlopen(req).read())
+    log = open(f"{W}/agente.log", "w")
+    # El programa del código se instala y termina; la sesión la atiende el servicio.
+    env = {**os.environ, "HOME": home, "HQ_DATA_DIR": f"{W}/datos"}
+    subprocess.run([f"{W}/agent", exe], env=env, stderr=log, check=True, timeout=30)
+    agent = subprocess.Popen([f"{W}/agent", "--service"], env=env, stderr=log)
+
+    expect(page.locator("#code-card")).to_be_hidden(timeout=15000)
+    page.locator("#sessions-body button", has_text="Ver").first.click()
+    expect(page.locator("#viewer-state")).to_have_text("activa", timeout=15000)
+    page.wait_for_timeout(1500)
+    assert "0 fps" not in page.locator("#viewer-stats").inner_text(), "no llega video"
+
+    # Entrada: clic y tecla.
+    page.click("#screen", position={"x": 100, "y": 80})
+    page.keyboard.press("KeyA")
+
+    # Explorador.
+    page.click("#viewer-files")
+    expect(page.locator("#files-body tr", has_text="Documentos")).to_be_visible()
+    page.locator("#files-body tr", has_text="Documentos").dblclick()
+    expect(page.locator("#files-path")).to_have_value(docs)
+    expect(page.locator("#files-body tr")).to_have_count(2)
+
+    # Descarga de un archivo (6,5 MB: más que la ventana).
+    page.locator("#files-body tr", has_text="grande.bin").click()
+    page.click("#files-download")
+    expect(page.locator("#transfers .t-row.done", has_text="grande.bin")).to_be_visible(timeout=30000)
+    got = page.evaluate("""async () => {
+      const f = await (await (await navigator.storage.getDirectory()).getFileHandle('grande.bin')).getFile();
+      const h = await crypto.subtle.digest('SHA-256', await f.arrayBuffer());
+      return [f.size, [...new Uint8Array(h)].map(b => b.toString(16).padStart(2,'0')).join('')];
+    }""")
+    assert got == [len(big), hashlib.sha256(big).hexdigest()], f"descarga distinta: {got}"
+
+    # Descarga de una carpeta como .zip.
+    page.locator("#files-body tr", has_text="Proyecto").click()
+    page.click("#files-download")
+    expect(page.locator("#transfers .t-row.done", has_text="Proyecto.zip")).to_be_visible(timeout=30000)
+    head = page.evaluate("""async () => {
+      const f = await (await (await navigator.storage.getDirectory()).getFileHandle('Proyecto.zip')).getFile();
+      return [...new Uint8Array(await f.slice(0, 2).arrayBuffer())];
+    }""")
+    assert head == [0x50, 0x4B], f"no es un zip: {head}"
+
+    # Subida (3,3 MB) y luego reemplazo del mismo archivo (diálogo aceptado).
+    page.set_input_files("#files-input", upload_src)
+    try:
+        expect(page.locator("#transfers .t-row.done", has_text="para subir.bin")).to_have_count(1, timeout=30000)
+    except AssertionError:
+        print("TRANSFERENCIAS:\n" + page.locator("#transfers").inner_text())
+        print("LOG AGENTE:\n" + open(f"{W}/agente.log").read()[-3000:])
+        raise
+    assert sha(f"{docs}/para subir.bin") == sha(upload_src), "la subida no coincide"
+    expect(page.locator("#files-body tr", has_text="para subir.bin")).to_be_visible()
+    page.set_input_files("#files-input", upload_src)
+    expect(page.locator("#transfers .t-row.done", has_text="para subir.bin")).to_have_count(2, timeout=30000)
+    page.screenshot(path=f"{W}/2-visor-archivos.png")
+
+    # Fin desde la consola.
+    page.click("#viewer-end")
+    expect(page.locator("#viewer-state")).to_have_text("terminada", timeout=10000)
+    # Capturas de las páginas de la consola (para revisar el diseño).
+    page.click("#viewer-back")
+    for name, h in [("3-panel", "#/"), ("4-equipos", "#/equipos"), ("5-sesiones", "#/sesiones"), ("6-empresas", "#/empresas")]:
+        page.evaluate(f"location.hash = '{h}'")
+        page.wait_for_timeout(1200)
+        page.screenshot(path=f"{W}/{name}.png")
+    page.evaluate("location.hash = '#/equipos'")
+    page.wait_for_timeout(800)
+    page.locator("#devices-body tr.clickable").first.click()
+    expect(page.locator("#pc-card")).to_be_visible()
+    page.wait_for_timeout(800)
+    page.screenshot(path=f"{W}/7-pc.png")
+
+    # Usuarios: el administrador da de alta a un técnico con contraseña temporal.
+    expect(page.locator("#nav-usuarios")).to_be_visible()
+    page.evaluate("location.hash = '#/usuarios'")
+    page.click("#new-user")
+    page.fill("#user-form input[name=username]", "ana")
+    page.fill("#user-form input[name=display_name]", "Ana Técnica")
+    page.select_option("#user-form select[name=role]", "technician")
+    page.click("#user-form button[type=submit]")
+    expect(page.locator("#dlg-temp")).to_be_visible()
+    temp = page.locator("#temp-password").inner_text()
+    assert len(temp) == 19, f"contraseña temporal rara: {temp!r}"
+    page.screenshot(path=f"{W}/8-usuario-creado.png")
+    page.click("#dlg-temp button[type=submit]")
+    expect(page.locator("#users-body tr[data-user=ana]")).to_contain_text("Pendiente")
+    page.screenshot(path=f"{W}/9-usuarios.png")
+
+    # La técnica entra por primera vez (otro navegador): elige contraseña y TOTP.
+    ctx2 = b.new_context(viewport={"width": 1300, "height": 850})
+    p2 = ctx2.new_page()
+    p2.on("console", lambda m: errors.append("consola 2: " + m.text) if m.type == "error" and not any(c in m.text for c in ("400", "401", "403")) else None)  # 400: contraseña repetida, a propósito
+    p2.on("pageerror", lambda e: errors.append("excepción 2: " + str(e)))
+    p2.goto(BASE + "/")
+    p2.fill("#login-form input[name=username]", "ana")
+    p2.fill("#login-form input[name=password]", temp)
+    p2.click("#login-form button[type=submit]")
+    expect(p2.locator("#view-account-setup")).to_be_visible()
+    expect(p2.locator("#as-user")).to_have_text("Ana Técnica")
+    expect(p2.locator("#as-secret")).not_to_be_empty()
+    expect(p2.locator("#as-qr")).to_be_visible()
+    secret2 = p2.locator("#as-secret").inner_text().replace(" ", "")
+    p2.fill("#account-setup-form input[name=password]", temp)
+    p2.fill("#account-setup-form input[name=password2]", temp)
+    p2.fill("#account-setup-form input[name=totp]", totp(secret2))
+    p2.click("#account-setup-form button[type=submit]")
+    expect(p2.locator("#as-error")).to_contain_text("distinta")
+    p2.fill("#account-setup-form input[name=password]", "la contraseña de ana")
+    p2.fill("#account-setup-form input[name=password2]", "la contraseña de ana")
+    p2.screenshot(path=f"{W}/10-primer-ingreso.png")
+    p2.click("#account-setup-form button[type=submit]")
+    expect(p2.locator("#who")).to_have_text("Ana Técnica")
+    expect(p2.locator("#nav-usuarios")).to_be_hidden()
+    p2.evaluate("location.hash = '#/usuarios'")
+    expect(p2.locator("#page")).to_contain_text("Solo un administrador")
+    p2.evaluate("location.hash = '#/cuenta'")
+    expect(p2.locator("#password-form")).to_be_visible()
+    p2.screenshot(path=f"{W}/11-mi-cuenta.png")
+
+    # El administrador la desactiva: su sesión cae.
+    page.reload()
+    page.evaluate("location.hash = '#/usuarios'")
+    expect(page.locator("#users-body tr[data-user=ana]")).to_contain_text("Activo")
+    page.locator("#users-body tr[data-user=ana] .more").click()
+    page.locator("#row-menu button", has_text="Desactivar").click()
+    expect(page.locator("#users-body tr[data-user=ana]")).to_contain_text("Desactivado")
+    p2.evaluate("location.hash = '#/equipos'")
+    expect(p2.locator("#view-login")).to_be_visible(timeout=10000)
+    ctx2.close()
+
+    # Passkeys con el autenticador virtual de Chromium (Windows Hello simulado).
+    VA = {"protocol": "ctap2", "transport": "internal", "hasResidentKey": True,
+          "hasUserVerification": True, "isUserVerified": True, "automaticPresenceSimulation": True}
+    def virtual_authenticator(c, pg):
+        cdp = c.new_cdp_session(pg)
+        cdp.send("WebAuthn.enable")
+        cdp.send("WebAuthn.addVirtualAuthenticator", {"options": VA})
+        return cdp
+
+    # El administrador agrega una passkey desde Mi cuenta y entra con ella.
+    virtual_authenticator(ctx, page)
+    page.evaluate("location.hash = '#/cuenta'")
+    expect(page.locator("#passkey-list")).to_contain_text("Todavía no tienes passkeys")
+    expect(page.locator("#totp-remove")).to_be_hidden()
+    page.fill("#passkey-form input[name=name]", "Llave de prueba")
+    page.fill("#passkey-form input[name=password]", "una contraseña larga de prueba")
+    page.click("#passkey-form button[type=submit]")
+    expect(page.locator("#passkey-msg")).to_have_text("Passkey agregada.")
+    expect(page.locator("#passkey-list")).to_contain_text("Llave de prueba")
+    expect(page.locator("#totp-remove")).to_be_visible()
+    page.screenshot(path=f"{W}/12-passkeys.png")
+    page.click("#user-btn")
+    page.click("#logout")
+    expect(page.locator("#view-login")).to_be_visible()
+    page.fill("#login-form input[name=username]", "prueba")
+    page.fill("#login-form input[name=password]", "una contraseña larga de prueba")
+    page.click("#login-passkey")
+    expect(page.locator("#who")).to_have_text("Técnico de prueba")
+
+    # Un técnico nuevo configura su cuenta con passkey en lugar de la app.
+    page.evaluate("location.hash = '#/usuarios'")
+    page.click("#new-user")
+    page.fill("#user-form input[name=username]", "beto")
+    page.click("#user-form button[type=submit]")
+    expect(page.locator("#dlg-temp")).to_be_visible()
+    temp3 = page.locator("#temp-password").inner_text()
+    page.click("#dlg-temp button[type=submit]")
+    ctx3 = b.new_context(viewport={"width": 1300, "height": 850})
+    p3 = ctx3.new_page()
+    p3.on("console", lambda m: errors.append("consola 3: " + m.text) if m.type == "error" and not any(c in m.text for c in ("401", "403")) else None)
+    p3.on("pageerror", lambda e: errors.append("excepción 3: " + str(e)))
+    virtual_authenticator(ctx3, p3)
+    p3.goto(BASE + "/")
+    p3.fill("#login-form input[name=username]", "beto")
+    p3.fill("#login-form input[name=password]", temp3)
+    p3.click("#login-form button[type=submit]")
+    expect(p3.locator("#view-account-setup")).to_be_visible()
+    p3.click("#as-passkey")
+    expect(p3.locator("#as-passkey-ok")).to_be_visible()
+    expect(p3.locator("#as-totp")).to_be_hidden()
+    p3.fill("#account-setup-form input[name=password]", "la contraseña de beto")
+    p3.fill("#account-setup-form input[name=password2]", "la contraseña de beto")
+    p3.screenshot(path=f"{W}/13-primer-ingreso-passkey.png")
+    p3.click("#account-setup-form button[type=submit]")
+    expect(p3.locator("#who")).to_have_text("beto")
+    p3.evaluate("location.hash = '#/cuenta'")
+    expect(p3.locator("#totp-state")).to_contain_text("No tienes app")
+    expect(p3.locator("#passkey-list button")).to_be_disabled()  # única: no se quita
+    p3.click("#user-btn")
+    p3.click("#logout")
+    p3.fill("#login-form input[name=username]", "beto")
+    p3.fill("#login-form input[name=password]", "la contraseña de beto")
+    p3.click("#login-passkey")
+    expect(p3.locator("#who")).to_have_text("beto")
+    ctx3.close()
+
+    # Marca propia: nombre, color, textos y logo.
+    def write_png(path, w, h, rgb):
+        import zlib
+        raw = b"".join(b"\x00" + bytes(rgb) * w for _ in range(h))
+        chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+        open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                               + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+    logo_png = f"{W}/logo.png"
+    write_png(logo_png, 240, 120, (26, 127, 55))
+    expect(page.locator("#nav-marca")).to_be_visible()
+    page.evaluate("location.hash = '#/marca'")
+    page.fill("#brand-form input[name=name]", "Soporte Acme")
+    page.fill("#brand-form input[name=color]", "#ffff00")
+    page.click("#brand-form button[type=submit]")
+    expect(page.locator("#brand-msg")).to_contain_text("muy claro")
+    page.fill("#brand-form input[name=color]", "#1a7f37")
+    page.fill("#brand-form input[name=help_title]", "Soporte de Acme")
+    page.click("#brand-form button[type=submit]")
+    expect(page.locator("#list-error")).to_contain_text("Marca guardada", timeout=10000)
+    expect(page.locator(".side-brand .brand-name")).to_have_text("Soporte Acme")
+    expect(page.locator(".side-brand .brand-mark")).to_have_text("SA")
+    page.set_input_files("#logo-file", logo_png)
+    expect(page.locator("#list-error")).to_contain_text("Logo guardado", timeout=10000)
+    expect(page.locator(".side-brand img.brand-logo")).to_be_visible()
+    expect(page.locator("img.brand-preview.logo")).to_be_visible()
+    page.screenshot(path=f"{W}/14-marca.png")
+    page.goto(PUBLIC + "/")
+    expect(page.locator("h1")).to_have_text("Soporte de Acme")
+    expect(page.locator(".pub-foot")).to_contain_text("con tecnología de Open Connect")
+    expect(page.locator(".steps")).to_contain_text("SoporteAcme.exe")
+    color = page.evaluate("getComputedStyle(document.querySelector('.step-n')).backgroundColor")
+    assert color == "rgb(26, 127, 55)", f"color de la marca: {color}"
+    page.screenshot(path=f"{W}/15-ayuda-marca.png")
+
+    # Reloj del equipo atrasado (como una VM restaurada): la ayuda avisa.
+    import datetime
+    ctx4 = b.new_context()  # el reloj falso vale para todo el contexto
+    p4 = ctx4.new_page()
+    p4.clock.install(time=datetime.datetime(2026, 7, 13, 12, 0, tzinfo=datetime.timezone.utc))
+    p4.goto(PUBLIC + "/")
+    expect(p4.locator("#clock-warn")).to_be_visible()
+    expect(p4.locator("#clock-warn")).to_contain_text("La fecha de este equipo no es correcta")
+    p4.screenshot(path=f"{W}/16-reloj-mal.png")
+    ctx4.close()
+    page.goto(PUBLIC + "/")
+    expect(page.locator("#clock-warn")).to_be_hidden()
+
+    # Eliminar la PC (con el agente instalado y en línea) desde su ficha.
+    page.goto(BASE + "/#/equipos")
+    expect(page.locator("#devices-body tr.clickable", has_text="Ana Pérez")).to_be_visible(timeout=10000)
+    page.locator("#devices-body tr.clickable", has_text="Ana Pérez").click()
+    expect(page.locator("#delete-client")).to_be_visible()
+    page.click("#delete-client")
+    expect(page.locator("#list-error")).to_contain_text("eliminada", timeout=10000)
+    expect(page.locator("#list-title")).to_have_text("Equipos")
+    expect(page.locator("#devices-body")).not_to_contain_text("Ana Pérez")
+    page.evaluate("location.hash = '#/sesiones'")
+    expect(page.locator("#sessions-body")).to_contain_text("Ana Pérez (eliminada)")
+    page.screenshot(path=f"{W}/17-pc-eliminada.png")
+
+    # Aviso de mudanza de dominio (equipo simulado que sigue en el nombre viejo).
+    page.evaluate("location.hash = '#/equipos'")
+    expect(page.locator("#devices-wrap")).to_be_visible()
+    note = page.evaluate("""() => {
+      stopPolling();
+      st.devices = [{id: "00000000-0000-0000-0000-000000000001", client_id: 99, client_name: "Caja", hostname: "CAJA",
+        moving: true, last_host: "ayuda.viejo.test", agent_version: "0.10.1", online: false}];
+      pageEquipos.update();
+      const n = document.getElementById("move-note");
+      return n.classList.contains("hidden") ? "" : n.textContent;
+    }""")
+    assert "ayuda.viejo.test" in note and "anterior a la 0.11.0" in note, f"aviso de mudanza: {note!r}"
+    page.evaluate("startPolling(); refresh()")
+
+    # Avisos: webhook general (falla a propósito: dominio .invalid) y webhook propio.
+    expect(page.locator("#nav-avisos")).to_be_visible()
+    page.evaluate("location.hash = '#/avisos'")
+    expect(page.locator("#webhooks-body")).to_contain_text("Todavía no hay webhooks")
+    page.fill("#webhook-form input[name=name]", "Seguridad")
+    page.select_option("#webhook-form select[name=kind]", "teams")
+    page.fill("#webhook-form input[name=url]", "https://avisos.invalid/hook?token=SECRETO")
+    page.click("#webhook-form button[type=submit]")
+    row = page.locator("#webhooks-body tr[data-webhook=Seguridad]")
+    expect(row).to_contain_text("Microsoft Teams")
+    expect(row).to_contain_text("https://avisos.invalid/…")
+    assert "SECRETO" not in page.content(), "la consola muestra la URL del webhook"
+    row.locator("button", has_text="Probar").click()
+    expect(page.locator("#list-error")).to_contain_text("no respondió bien", timeout=20000)
+    expect(row).to_contain_text("Falló")
+    page.screenshot(path=f"{W}/18-avisos.png")
+    page.evaluate("location.hash = '#/cuenta'")
+    expect(page.locator("#mywebhook-current")).to_contain_text("No tienes un webhook propio")
+    page.select_option("#mywebhook-form select[name=kind]", "discord")
+    page.fill("#mywebhook-form input[name=url]", "https://discord.invalid/api/webhooks/1/SECRETO")
+    page.click("#mywebhook-form button[type=submit]")
+    expect(page.locator("#mywebhook-current")).to_contain_text("Discord")
+    expect(page.locator("#mywebhook-current")).to_contain_text("https://discord.invalid/…")
+    page.screenshot(path=f"{W}/19-mis-avisos.png")
+
+    # Seguridad: redes de la consola (no deja guardar una lista que te deje afuera).
+    page.evaluate("location.hash = '#/seguridad'")
+    expect(page.locator("#security-form")).to_be_visible()
+    my_ip = page.locator("#your-ip").inner_text()
+    page.fill("#security-form textarea[name=console_networks]", "10.99.0.0/16")
+    page.click("#security-form button[type=submit]")
+    expect(page.locator("#security-msg")).to_contain_text("te dejaría afuera")
+    page.fill("#security-form textarea[name=console_networks]", my_ip + "\n10.99.0.0/16")
+    page.click("#security-form button[type=submit]")
+    expect(page.locator("#security-msg")).to_have_text("Guardado.")
+    expect(page.locator("#security-form textarea[name=console_networks]")).to_have_value(
+        (my_ip + "/32" if ":" not in my_ip else my_ip + "/128") + "\n10.99.0.0/16")
+    page.screenshot(path=f"{W}/21-seguridad.png")
+    page.fill("#security-form textarea[name=console_networks]", "")
+
+    # Cierre por inactividad (1 minuto para la prueba): aviso, «Seguir conectado» y cierre.
+    page.fill("#security-form input[name=idle_minutes]", "1")
+    page.click("#security-form button[type=submit]")
+    expect(page.locator("#security-msg")).to_have_text("Guardado.")
+    page.reload()
+    expect(page.locator("#who")).to_be_visible()
+    expect(page.locator("#dlg-idle")).to_be_visible(timeout=45000)
+    page.screenshot(path=f"{W}/20-inactividad.png")
+    page.click("#idle-stay")
+    expect(page.locator("#dlg-idle")).to_be_hidden()
+    expect(page.locator("#view-login")).to_be_visible(timeout=90000)
+    expect(page.locator("#login-note")).to_contain_text("inactividad")
+    time.sleep(1)
+    agent.terminate()
+    agent.wait(timeout=10)
+    b.close()
+
+log_text = open(f"{W}/agente.log").read()
+assert "entrada: MouseButton" in log_text and "tecla KeyA" in log_text, "el agente no recibió la entrada"
+if errors:
+    print("ERRORES DEL NAVEGADOR:\n" + "\n".join(errors))
+    sys.exit(1)
+print("PRUEBA DE NAVEGADOR OK")
