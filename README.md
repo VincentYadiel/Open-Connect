@@ -82,3 +82,6 @@ agent/build-windows.sh              # agente para Windows
 
 [AGPL-3.0](LICENSE). Si modificas el servidor y lo ofreces a otros por la red, tienes que
 publicar tus cambios.
+
+Los íconos de la consola son de [Tabler Icons](https://tabler.io/icons) (MIT,
+[server/web/static/icons-LICENSE.txt](server/web/static/icons-LICENSE.txt)).

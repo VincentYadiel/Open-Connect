@@ -113,9 +113,26 @@ with sync_playwright() as p:
     # Explorador.
     page.click("#viewer-files")
     expect(page.locator("#files-body tr", has_text="Documentos")).to_be_visible()
+    # Íconos: el sprite carga con la CSP de la consola y cada entrada tiene el suyo.
+    assert page.evaluate("""async () => {
+        const r = await fetch("/static/icons.svg");
+        return r.ok && (await r.text()).includes('id="i-folder"');
+    }"""), "no carga el sprite de íconos"
+    def file_icon(name):
+        return page.locator("#files-body tr", has_text=name).locator(".f-icon svg use").get_attribute("href")
+    assert file_icon("Documentos").endswith("#i-file-text"), file_icon("Documentos")
+    assert file_icon("Escritorio").endswith("#i-device-desktop"), file_icon("Escritorio")
     page.locator("#files-body tr", has_text="Documentos").dblclick()
     expect(page.locator("#files-path")).to_have_value(docs)
     expect(page.locator("#files-body tr")).to_have_count(2)
+    assert file_icon("Proyecto").endswith("#i-folder"), file_icon("Proyecto")
+    expect(page.locator("#files-body tr", has_text="Proyecto").locator(".f-icon svg")).to_have_class("ic ft-folder")
+    assert file_icon("grande.bin").endswith("#i-file"), file_icon("grande.bin")
+    page.locator("#files-body tr", has_text="Proyecto").dblclick()
+    expect(page.locator("#files-body tr", has_text="léeme.txt")).to_be_visible()
+    assert file_icon("léeme.txt").endswith("#i-file-text"), file_icon("léeme.txt")
+    page.click("#files-up")
+    expect(page.locator("#files-path")).to_have_value(docs)
 
     # Descarga de un archivo (6,5 MB: más que la ventana).
     page.locator("#files-body tr", has_text="grande.bin").click()
