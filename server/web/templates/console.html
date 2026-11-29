@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>{{.B.Name}} · Consola</title>
-<link rel="stylesheet" href="/static/style.css">
-<link rel="stylesheet" href="/static/console.css">
+<link rel="stylesheet" href="{{asset "style.css"}}">
+<link rel="stylesheet" href="{{asset "console.css"}}">
 <link rel="stylesheet" href="/brand.css">
-<script src="/static/sha256.js" defer></script>
-<script src="/static/icons.js" defer></script>
-<script src="/static/files.js" defer></script>
-<script src="/static/console.js" defer></script>
+<script src="{{asset "sha256.js"}}" defer></script>
+<script src="{{asset "icons.js"}}" defer></script>
+<script src="{{asset "files.js"}}" defer></script>
+<script src="{{asset "console.js"}}" defer></script>
 </head>
-<body class="console" data-brand="{{.B.Name}}">
+<body class="console" data-brand="{{.B.Name}}" data-icons="{{asset "icons.svg"}}">
 
 <!-- Login -->
 <section id="view-login" class="login hidden">
@@ -27,7 +27,7 @@
     </label>
     <p class="muted small">Si entras por primera vez con una contraseña temporal, deja el código vacío.</p>
     <button type="submit" class="primary wide">Entrar</button>
-    <button id="login-passkey" type="button" class="ghost wide has-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-key"></use></svg>Entrar con passkey (en lugar del código)</button>
+    <button id="login-passkey" type="button" class="ghost wide has-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-key"></use></svg>Entrar con passkey (en lugar del código)</button>
     <p id="login-error" class="error" role="alert"></p>
     {{if .B.Credit}}<p class="credit">con tecnología de Open Connect</p>{{end}}
   </form>
@@ -96,40 +96,40 @@
       {{template "mark" .B}}
       <span class="side-label brand-name">{{.B.Name}}</span>
     </div>
-    <button id="side-toggle" type="button" class="side-toggle" aria-label="Contraer el menú" title="Contraer el menú"><svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-chevron-left"></use></svg></button>
+    <button id="side-toggle" type="button" class="side-toggle" aria-label="Contraer el menú" title="Contraer el menú"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-chevron-left"></use></svg></button>
     <nav class="side-nav">
       <a href="#/" class="side-item" data-nav="panel" title="Panel">
-        <svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-layout-dashboard"></use></svg>
+        <svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-layout-dashboard"></use></svg>
         <span class="side-label">Panel</span>
       </a>
       <a href="#/equipos" class="side-item" data-nav="equipos" title="Equipos">
-        <svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-device-desktop"></use></svg>
+        <svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-device-desktop"></use></svg>
         <span class="side-label">Equipos</span>
         <span id="nav-count-equipos" class="side-count"></span>
       </a>
       <a href="#/sesiones" class="side-item" data-nav="sesiones" title="Sesiones">
-        <svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-list-details"></use></svg>
+        <svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-list-details"></use></svg>
         <span class="side-label">Sesiones</span>
         <span id="nav-count-sesiones" class="side-count live"></span>
       </a>
       <a href="#/empresas" class="side-item" data-nav="empresas" title="Empresas">
-        <svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-building"></use></svg>
+        <svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-building"></use></svg>
         <span class="side-label">Empresas</span>
       </a>
       <a href="#/usuarios" class="side-item hidden" data-nav="usuarios" title="Usuarios" id="nav-usuarios">
-        <svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-users"></use></svg>
+        <svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-users"></use></svg>
         <span class="side-label">Usuarios</span>
       </a>
       <a href="#/marca" class="side-item hidden" data-nav="marca" title="Marca" id="nav-marca">
-        <svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-palette"></use></svg>
+        <svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-palette"></use></svg>
         <span class="side-label">Marca</span>
       </a>
       <a href="#/avisos" class="side-item hidden" data-nav="avisos" title="Avisos" id="nav-avisos">
-        <svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-bell"></use></svg>
+        <svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-bell"></use></svg>
         <span class="side-label">Avisos</span>
       </a>
       <a href="#/seguridad" class="side-item hidden" data-nav="seguridad" title="Seguridad" id="nav-seguridad">
-        <svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-shield-check"></use></svg>
+        <svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-shield-check"></use></svg>
         <span class="side-label">Seguridad</span>
       </a>
     </nav>
@@ -143,15 +143,15 @@
         <span id="list-subtitle" class="page-sub"></span>
       </div>
       <span class="topbar-sep"></span>
-      <button id="new-client" type="button" class="ghost has-ic" title="Agregar una PC a mano (sin agente)"><svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-device-desktop-plus"></use></svg>Agregar PC</button>
-      <button id="new-session" type="button" class="primary has-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-plus"></use></svg>Nueva sesión</button>
+      <button id="new-client" type="button" class="ghost has-ic" title="Agregar una PC a mano (sin agente)"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-device-desktop-plus"></use></svg>Agregar PC</button>
+      <button id="new-session" type="button" class="primary has-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-plus"></use></svg>Nueva sesión</button>
       <div class="menu">
         <button id="user-btn" type="button" class="user-btn" aria-haspopup="true">
           <span id="avatar" class="avatar"></span><span id="who"></span><span class="chev">▾</span>
         </button>
         <div id="user-menu" class="menu-list hidden" role="menu">
-          <button id="menu-account" type="button" role="menuitem" class="has-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-user-circle"></use></svg>Mi cuenta</button>
-          <button id="logout" type="button" role="menuitem" class="has-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-logout"></use></svg>Salir</button>
+          <button id="menu-account" type="button" role="menuitem" class="has-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-user-circle"></use></svg>Mi cuenta</button>
+          <button id="logout" type="button" role="menuitem" class="has-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-logout"></use></svg>Salir</button>
         </div>
       </div>
     </header>
@@ -164,7 +164,7 @@
         </div>
         <p id="code" class="code"></p>
         <div class="code-side">
-          <button id="code-copy" type="button" class="ghost has-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-copy"></use></svg>Copiar</button>
+          <button id="code-copy" type="button" class="ghost has-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-copy"></use></svg>Copiar</button>
           <p class="muted">Vence en <span id="countdown"></span></p>
         </div>
       </div>
@@ -177,7 +177,7 @@
   <aside id="detail" class="detail hidden" aria-label="Detalle de la sesión">
     <div class="detail-head">
       <h2>Sesión</h2>
-      <button id="detail-close" type="button" class="ghost icon-only" aria-label="Cerrar" title="Cerrar"><svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-x"></use></svg></button>
+      <button id="detail-close" type="button" class="ghost icon-only" aria-label="Cerrar" title="Cerrar"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-x"></use></svg></button>
     </div>
     <dl id="detail-info" class="detail-info"></dl>
     <h3>Actividad</h3>
@@ -191,15 +191,15 @@
 <!-- Visor -->
 <section id="view-viewer" class="viewer hidden">
   <div class="viewer-bar">
-    <button id="viewer-back" type="button" class="ghost has-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-arrow-left"></use></svg>Volver</button>
+    <button id="viewer-back" type="button" class="ghost has-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-arrow-left"></use></svg>Volver</button>
     <span id="viewer-state" class="badge"></span>
     <span id="viewer-info" class="viewer-info"></span>
     <span class="topbar-sep"></span>
     <span id="viewer-stats" class="muted small"></span>
-    <button id="viewer-files" type="button" class="ghost has-ic" title="Explorador de archivos del equipo"><svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-folder"></use></svg>Archivos</button>
-    <button id="viewer-scale" type="button" class="ghost has-ic" title="Ajustar a la ventana o tamaño real"><svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-aspect-ratio"></use></svg>Tamaño real</button>
+    <button id="viewer-files" type="button" class="ghost has-ic" title="Explorador de archivos del equipo"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-folder"></use></svg>Archivos</button>
+    <button id="viewer-scale" type="button" class="ghost has-ic" title="Ajustar a la ventana o tamaño real"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-aspect-ratio"></use></svg>Tamaño real</button>
     <div class="menu">
-      <button id="viewer-keys" type="button" class="ghost has-ic" aria-haspopup="true"><svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-keyboard"></use></svg>Teclas ▾</button>
+      <button id="viewer-keys" type="button" class="ghost has-ic" aria-haspopup="true"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-keyboard"></use></svg>Teclas ▾</button>
       <div id="keys-menu" class="menu-list hidden" role="menu">
         <button type="button" data-combo="MetaLeft" role="menuitem">Windows</button>
         <button type="button" data-combo="AltLeft+Tab" role="menuitem">Alt + Tab</button>
@@ -213,8 +213,8 @@
         <p id="keys-sas-note" class="menu-note">Ctrl+Alt+Supr solo está disponible en equipos instalados.</p>
       </div>
     </div>
-    <button id="viewer-full" type="button" class="ghost has-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-maximize"></use></svg>Pantalla completa</button>
-    <button id="viewer-end" type="button" class="danger has-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-player-stop"></use></svg>Terminar</button>
+    <button id="viewer-full" type="button" class="ghost has-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-maximize"></use></svg>Pantalla completa</button>
+    <button id="viewer-end" type="button" class="danger has-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-player-stop"></use></svg>Terminar</button>
   </div>
   <div class="viewer-body">
     <div id="viewer-stage" class="viewer-stage fit">
@@ -224,17 +224,17 @@
     <aside id="files-panel" class="files-panel hidden" aria-label="Archivos del equipo">
       <div class="files-head">
         <strong>Archivos del equipo</strong>
-        <button id="files-close" type="button" class="ghost icon-only" aria-label="Cerrar" title="Cerrar"><svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-x"></use></svg></button>
+        <button id="files-close" type="button" class="ghost icon-only" aria-label="Cerrar" title="Cerrar"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-x"></use></svg></button>
       </div>
       <div class="files-nav">
-        <button id="files-home" type="button" class="ghost icon-only" title="Inicio: carpetas y unidades" aria-label="Inicio"><svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-home"></use></svg></button>
-        <button id="files-up" type="button" class="ghost icon-only" title="Carpeta superior" aria-label="Carpeta superior" disabled><svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-arrow-up"></use></svg></button>
-        <button id="files-refresh" type="button" class="ghost icon-only" title="Actualizar" aria-label="Actualizar"><svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-refresh"></use></svg></button>
+        <button id="files-home" type="button" class="ghost icon-only" title="Inicio: carpetas y unidades" aria-label="Inicio"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-home"></use></svg></button>
+        <button id="files-up" type="button" class="ghost icon-only" title="Carpeta superior" aria-label="Carpeta superior" disabled><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-arrow-up"></use></svg></button>
+        <button id="files-refresh" type="button" class="ghost icon-only" title="Actualizar" aria-label="Actualizar"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-refresh"></use></svg></button>
         <input id="files-path" type="text" placeholder="Inicio" spellcheck="false" autocomplete="off">
       </div>
       <div class="files-actions">
-        <button id="files-download" type="button" class="primary has-ic" disabled><svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-download"></use></svg>Descargar</button>
-        <button id="files-upload-btn" type="button" class="ghost has-ic" disabled><svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-upload"></use></svg>Subir archivos…</button>
+        <button id="files-download" type="button" class="primary has-ic" disabled><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-download"></use></svg>Descargar</button>
+        <button id="files-upload-btn" type="button" class="ghost has-ic" disabled><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-upload"></use></svg>Subir archivos…</button>
         <input id="files-input" type="file" multiple hidden>
       </div>
       <p id="files-status" class="muted small files-status"></p>
@@ -321,7 +321,7 @@
     <p class="setup-secret"><code id="temp-password"></code></p>
     <p class="muted small">Vence el <span id="temp-until"></span>. En el primer ingreso deja vacío el código de la app: la consola le pide elegir su contraseña y registrar su app de autenticación.</p>
     <div class="dialog-actions">
-      <button id="temp-copy" type="button" class="ghost has-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-copy"></use></svg>Copiar</button>
+      <button id="temp-copy" type="button" class="ghost has-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-copy"></use></svg>Copiar</button>
       <button type="submit" class="primary">Listo</button>
     </div>
   </form>
