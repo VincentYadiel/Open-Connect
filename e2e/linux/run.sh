@@ -55,6 +55,13 @@ EOF
       fetch() { for _ in $(seq 30); do out=$(curl -fsSk "${r[@]}" "$1" 2>/dev/null) && { echo "$out"; return 0; }; sleep 0.5; done; return 1; }
       fetch https://ayuda.prueba.test/ | grep -q "Soporte remoto" || fail "página de ayuda"
       fetch https://consola.prueba.test/api/setup | grep -q "\"needed\":true" || fail "asistente"
+      # Caddy deja pasar las imágenes de Marca (hasta 5 MB; sin sesión responde el servidor,
+      # no Caddy con 413) y corta en 64 KB todo lo demás.
+      head -c 1048576 /dev/zero > /tmp/big
+      code=$(curl --http1.1 -sk "${r[@]}" -o /dev/null -w "%{http_code}" -X PUT -H "Content-Type: image/png" --data-binary @/tmp/big https://consola.prueba.test/api/brand/logo || true)
+      [[ $code != 413 ]] || fail "Caddy corta un logo de 1 MB"
+      code=$(curl --http1.1 -sk "${r[@]}" -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" --data-binary @/tmp/big https://consola.prueba.test/api/auth/login || true)
+      [[ $code == 413 ]] || fail "Caddy deja pasar 1 MB a otra ruta ($code)"
     else
       [[ $(listen 443) == *"*:443"* || $(listen 443) == *"0.0.0.0:443"* ]] || fail "modo direct: 443 escucha en: $(listen 443)"
       grep -q "email yo@prueba.test" /etc/caddy/Caddyfile || fail "correo de Let'"'"'s Encrypt"

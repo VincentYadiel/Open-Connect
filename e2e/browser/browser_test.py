@@ -330,6 +330,8 @@ with sync_playwright() as p:
     expect(page.locator("#list-error")).to_contain_text("Marca guardada", timeout=10000)
     expect(page.locator(".side-brand .brand-name")).to_have_text("Soporte Acme")
     expect(page.locator(".side-brand .brand-mark")).to_have_text("SA")
+    expect(page.locator("#logo-limits")).to_contain_text("hasta 5 MB")
+    expect(page.locator("#logo-limits")).to_contain_text("512 píxeles")
     page.set_input_files("#logo-file", logo_png)
     expect(page.locator("#list-error")).to_contain_text("Logo guardado", timeout=10000)
     expect(page.locator(".side-brand img.brand-logo")).to_be_visible()
