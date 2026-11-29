@@ -5,11 +5,16 @@
 
 const $ = (id) => document.getElementById(id);
 
-/** Crea un elemento. props: {class, text, title, on: {click: fn}, attrs: {}}. */
+/** Crea un elemento. props: {class, text, icon, title, on: {click: fn}, attrs: {}}. */
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   if (props.class) e.className = props.class;
   if (props.text !== undefined) e.textContent = props.text;
+  if (props.icon) {
+    e.prepend(icon(props.icon));
+    e.classList.add("has-ic");
+    if (!props.text) e.classList.add("icon-only");
+  }
   if (props.title) e.title = props.title;
   for (const [k, v] of Object.entries(props.attrs || {})) e.setAttribute(k, v);
   for (const [k, fn] of Object.entries(props.on || {})) e.addEventListener(k, fn);
@@ -44,6 +49,21 @@ const EVENT_LABELS = {
   session_ended: "Sesión terminada",
   device_connect: "El técnico pidió conectar al equipo",
   device_sas: "Ctrl+Alt+Supr",
+};
+
+const EVENT_ICONS = {
+  code_created: "hash",
+  code_redeemed: "download",
+  agent_handshake: "device-desktop",
+  agent_connected: "plug-connected",
+  consent_granted: "circle-check",
+  consent_denied: "circle-x",
+  console_connected: "eye",
+  console_disconnected: "eye-off",
+  session_active: "plug-connected",
+  session_ended: "player-stop",
+  device_connect: "plug-connected",
+  device_sas: "keyboard",
 };
 
 const END_REASONS = {
@@ -460,7 +480,7 @@ $("main").addEventListener("scroll", closeRowMenu);
 
 function moreButton(items) {
   return el("button", {
-    class: "ghost sm more", text: "⋯", title: "Más acciones", attrs: { type: "button", "aria-haspopup": "true" },
+    class: "ghost sm more", icon: "dots", title: "Más acciones", attrs: { type: "button", "aria-haspopup": "true", "aria-label": "Más acciones" },
     on: { click: (ev) => { ev.stopPropagation(); openRowMenu(ev.currentTarget, items()); } },
   });
 }
@@ -469,11 +489,11 @@ function sessionActions(s) {
   const td = el("td", { class: "actions" });
   if (LIVE.has(s.state)) {
     td.append(el("button", {
-      class: "primary sm", text: "Ver", attrs: { type: "button" },
+      class: "primary sm", text: "Ver", icon: "eye", attrs: { type: "button" },
       on: { click: (ev) => { ev.stopPropagation(); location.hash = "#/ver/" + s.id; } },
     }));
     td.append(el("button", {
-      class: "ghost sm", text: "Terminar", attrs: { type: "button" },
+      class: "ghost sm", text: "Terminar", icon: "player-stop", attrs: { type: "button" },
       on: { click: (ev) => { ev.stopPropagation(); endSession(s.id); } },
     }));
   }
@@ -524,10 +544,12 @@ function sortSessions(list, state) {
 
 // ---------- Página: Panel ----------
 
-function statCard(label, value, sub, href) {
+function statCard(label, value, sub, href, ic) {
   const v = el("div", { class: "v", text: value });
   if (sub) v.append(" ", el("small", { text: sub }));
-  return el(href ? "a" : "div", { class: "stat", attrs: href ? { href } : {} }, el("div", { class: "k", text: label }), v);
+  const k = el("div", { class: "k", text: label });
+  if (ic) k.prepend(icon(ic));
+  return el(href ? "a" : "div", { class: "stat", attrs: href ? { href } : {} }, k, v);
 }
 
 const pagePanel = {
@@ -553,10 +575,10 @@ const pagePanel = {
     const live = st.sessions.filter((s) => LIVE.has(s.state)).length;
     const old = active.filter(outdated).length;
     $("panel-stats").replaceChildren(
-      statCard("Equipos en línea", String(online), "de " + active.length, "#/equipos"),
-      statCard("Sesiones en curso", String(live), "", "#/sesiones"),
-      statCard("Empresas", String(companies().filter(Boolean).length), "", "#/empresas"),
-      statCard("Agente publicado", st.latest || "—", !st.latest ? "sin publicar" : old ? old + " por actualizar" : active.length ? "todos al día" : "", "#/equipos"));
+      statCard("Equipos en línea", String(online), "de " + active.length, "#/equipos", "device-desktop"),
+      statCard("Sesiones en curso", String(live), "", "#/sesiones", "plug-connected"),
+      statCard("Empresas", String(companies().filter(Boolean).length), "", "#/empresas", "building"),
+      statCard("Agente publicado", st.latest || "—", !st.latest ? "sin publicar" : old ? old + " por actualizar" : active.length ? "todos al día" : "", "#/equipos", "rocket"));
     const recent = st.sessions.slice(0, 7).map((s) => el("tr", { class: "clickable", on: { click: () => openDetail(s.id) } },
       el("td", {}, badge(s.state, s)), el("td", { text: fmtStart(s.created_at) }),
       el("td", {}, el("span", { class: "name", text: pcName(s) }), el("span", { class: "sub", text: s.client_company || "" })),
@@ -579,7 +601,7 @@ const pagePanel = {
 
 function connectButton(d) {
   const b = el("button", {
-    class: "primary sm", text: "Conectar", attrs: { type: "button" },
+    class: "primary sm", text: "Conectar", icon: "plug-connected", attrs: { type: "button" },
     on: { click: (ev) => { ev.stopPropagation(); connectDevice(d); } },
   });
   b.disabled = !d.online && !d.live_session_id;
@@ -709,13 +731,13 @@ const pageEquipos = {
     bulk.classList.toggle("hidden", sel.length === 0);
     if (sel.length) {
       const upd = sel.filter((d) => outdated(d) && d.online && !d.updating);
-      const b1 = el("button", { class: "ghost sm", text: `Actualizar (${upd.length})`, attrs: { type: "button" },
+      const b1 = el("button", { class: "ghost sm", icon: "refresh", text: `Actualizar (${upd.length})`, attrs: { type: "button" },
         on: { click: () => bulkUpdate(upd) } });
       b1.disabled = upd.length === 0;
       bulk.replaceChildren(el("strong", { text: sel.length === 1 ? "1 seleccionado" : sel.length + " seleccionados" }),
         b1,
-        el("button", { class: "ghost sm", text: "Revocar", attrs: { type: "button" }, on: { click: () => bulkRevoke(sel) } }),
-        el("button", { class: "ghost sm danger-text", text: "Eliminar", attrs: { type: "button", id: "bulk-delete" }, on: { click: () => bulkDelete(sel) } }),
+        el("button", { class: "ghost sm", text: "Revocar", icon: "ban", attrs: { type: "button" }, on: { click: () => bulkRevoke(sel) } }),
+        el("button", { class: "ghost sm danger-text", text: "Eliminar", icon: "trash", attrs: { type: "button", id: "bulk-delete" }, on: { click: () => bulkDelete(sel) } }),
         el("button", { class: "link", text: "Quitar selección", attrs: { type: "button" }, on: { click: () => { f.sel.clear(); pageEquipos.update(); } } }));
     }
   },
@@ -889,14 +911,14 @@ const pagePC = {
     if (d && !d.revoked_at) {
       actions.append(connectButton(d));
       if (outdated(d) && d.online && !d.updating) {
-        actions.append(el("button", { class: "ghost", text: "Actualizar a " + st.latest, attrs: { type: "button" }, on: { click: () => updateDevice(d) } }));
+        actions.append(el("button", { class: "ghost", text: "Actualizar a " + st.latest, icon: "refresh", attrs: { type: "button" }, on: { click: () => updateDevice(d) } }));
       }
     }
-    actions.append(el("button", { class: "ghost", text: "Editar PC y notas", attrs: { type: "button", id: "edit-client" }, on: { click: () => openClientDialog(c, false) } }));
+    actions.append(el("button", { class: "ghost", text: "Editar PC y notas", icon: "pencil", attrs: { type: "button", id: "edit-client" }, on: { click: () => openClientDialog(c, false) } }));
     if (d && !d.revoked_at) {
-      actions.append(el("button", { class: "ghost", text: "Revocar acceso", attrs: { type: "button" }, on: { click: () => revokeDevice(d) } }));
+      actions.append(el("button", { class: "ghost", text: "Revocar acceso", icon: "ban", attrs: { type: "button" }, on: { click: () => revokeDevice(d) } }));
     }
-    actions.append(el("button", { class: "ghost danger-text", text: "Eliminar PC", attrs: { type: "button", id: "delete-client" },
+    actions.append(el("button", { class: "ghost danger-text", text: "Eliminar PC", icon: "trash", attrs: { type: "button", id: "delete-client" },
       on: { click: () => deleteClient(c, Boolean(d && !d.revoked_at)) } }));
     const card = [
       el("dl", { class: "pc-info" }, ...info.flatMap(([k, v]) => [el("div", {}, el("dt", { text: k }), el("dd", {}, v))])),
@@ -939,7 +961,7 @@ const pageUsuarios = {
     const search = el("input", { class: "search", attrs: { type: "search", placeholder: "Buscar usuario" } });
     search.value = f.q;
     search.addEventListener("input", () => { f.q = search.value; pageUsuarios.render(); });
-    const add = el("button", { class: "primary", text: "+ Nuevo usuario", attrs: { type: "button", id: "new-user" }, on: { click: () => openUserDialog(null) } });
+    const add = el("button", { class: "primary", text: "Nuevo usuario", icon: "user-plus", attrs: { type: "button", id: "new-user" }, on: { click: () => openUserDialog(null) } });
     const wrap = makeTable("users-body", [
       { key: "name", label: "Usuario", sort: true },
       { key: "role", label: "Rol", sort: true },
@@ -1021,8 +1043,8 @@ $("temp-copy").addEventListener("click", async () => {
   const text = `Consola: ${location.origin}\nUsuario: ${$("temp-user").textContent}\nContraseña temporal: ${$("temp-password").textContent}`;
   try {
     await navigator.clipboard.writeText(text);
-    $("temp-copy").textContent = "Copiado";
-    setTimeout(() => { $("temp-copy").textContent = "Copiar"; }, 1500);
+    setLabel($("temp-copy"), "Copiado", "check");
+    setTimeout(() => setLabel($("temp-copy"), "Copiar", "copy"), 1500);
   } catch { /* sin portapapeles: se copia a mano */ }
 });
 $("dlg-temp").addEventListener("close", () => { $("temp-password").textContent = ""; });
@@ -1181,7 +1203,7 @@ const pageCuenta = {
       field("Contraseña nueva (12 caracteres o más)", { name: "new", type: "password", autocomplete: "new-password", minlength: "12", required: "" }),
       field("Repetir la contraseña nueva", { name: "new2", type: "password", autocomplete: "new-password", minlength: "12", required: "" }),
       el("p", { class: "muted small", text: "Al cambiarla se cierran tus sesiones abiertas en otros navegadores." }),
-      el("button", { class: "primary", text: "Cambiar contraseña", attrs: { type: "submit" } }),
+      el("button", { class: "primary", text: "Cambiar contraseña", icon: "lock", attrs: { type: "submit" } }),
       el("p", { class: "error", attrs: { id: "password-msg", role: "alert" } }));
     pw.addEventListener("submit", async (ev) => {
       ev.preventDefault();
@@ -1200,8 +1222,8 @@ const pageCuenta = {
       el("h2", { class: "section-title", text: "App de autenticación" }),
       el("p", { class: "muted small", attrs: { id: "totp-state" } }),
       el("div", { class: "card-actions" },
-        el("button", { class: "ghost", text: "Cambiar de app", attrs: { type: "button", id: "totp-begin" } }),
-        el("button", { class: "ghost danger-text", text: "Quitar app", attrs: { type: "button", id: "totp-remove" } })),
+        el("button", { class: "ghost", text: "Cambiar de app", icon: "device-mobile", attrs: { type: "button", id: "totp-begin" } }),
+        el("button", { class: "ghost danger-text", text: "Quitar app", icon: "trash", attrs: { type: "button", id: "totp-remove" } })),
       el("div", { class: "hidden", attrs: { id: "totp-fields" } },
         el("p", { class: "small", text: "Escanea este código con la app nueva:" }),
         el("img", { class: "totp-qr hidden", attrs: { id: "totp-qr", alt: "Código QR para la app de autenticación" } }),
@@ -1267,7 +1289,7 @@ const pageCuenta = {
       el("ul", { class: "passkey-list", attrs: { id: "passkey-list" } }),
       field("Nombre de la passkey nueva", { name: "name", maxlength: "40", placeholder: "Ej.: YubiKey azul, Hello de la notebook" }),
       field("Tu contraseña", { name: "password", type: "password", autocomplete: "current-password", required: "" }),
-      el("button", { class: "primary", text: "Agregar passkey", attrs: { type: "submit" } }),
+      el("button", { class: "primary", text: "Agregar passkey", icon: "key", attrs: { type: "submit" } }),
       el("p", { class: "error", attrs: { id: "passkey-msg", role: "alert" } }));
     pf.addEventListener("submit", async (ev) => {
       ev.preventDefault();
@@ -1437,9 +1459,9 @@ function imageCard(kind, title, hint, url) {
     input.value = "";
   });
   const actions = el("div", { class: "card-actions" },
-    el("button", { class: "ghost", text: url ? "Cambiar…" : "Subir…", attrs: { type: "button", id: kind + "-upload" }, on: { click: () => input.click() } }));
+    el("button", { class: "ghost", text: url ? "Cambiar…" : "Subir…", icon: "upload", attrs: { type: "button", id: kind + "-upload" }, on: { click: () => input.click() } }));
   if (url) {
-    actions.append(el("button", { class: "ghost danger-text", text: "Quitar", attrs: { type: "button", id: kind + "-remove" },
+    actions.append(el("button", { class: "ghost danger-text", text: "Quitar", icon: "trash", attrs: { type: "button", id: kind + "-remove" },
       on: { click: async () => {
         try {
           await api("DELETE", "/api/brand/" + kind);
@@ -1577,7 +1599,7 @@ const pageAvisos = {
       el("label", {}, "Tipo", kindSelect("kind")),
       el("label", {}, "Dirección del webhook", el("input", { attrs: { name: "url", type: "url", required: "", placeholder: "https://…", autocomplete: "off", spellcheck: "false" } })),
       el("p", { class: "muted small", text: WEBHOOK_HELP }),
-      el("button", { class: "primary", text: "Agregar", attrs: { type: "submit" } }),
+      el("button", { class: "primary", text: "Agregar", icon: "plus", attrs: { type: "submit" } }),
       el("p", { class: "error", attrs: { id: "webhook-msg", role: "alert" } }));
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
@@ -1619,8 +1641,8 @@ const pageAvisos = {
       el("td", { class: "muted", text: w.url_hint }),
       el("td", {}, webhookStatus(w)),
       el("td", { class: "actions" },
-        el("button", { class: "ghost sm", text: "Probar", attrs: { type: "button" }, on: { click: () => pageAvisos.test(w) } }),
-        el("button", { class: "ghost sm danger-text", text: "Quitar", attrs: { type: "button" }, on: { click: () => pageAvisos.remove(w) } })))) :
+        el("button", { class: "ghost sm", text: "Probar", icon: "send", attrs: { type: "button" }, on: { click: () => pageAvisos.test(w) } }),
+        el("button", { class: "ghost sm danger-text", text: "Quitar", icon: "trash", attrs: { type: "button" }, on: { click: () => pageAvisos.remove(w) } })))) :
       [emptyRow(5, "Todavía no hay webhooks: los avisos no se mandan a ningún lado.")]));
   },
   async test(w) {
@@ -1665,12 +1687,12 @@ function myWebhookCard() {
     cur.replaceChildren(el("p", { class: "small" }, el("strong", { text: kindLabel(w.kind) }), " · ", w.url_hint),
       el("p", { class: "small" }, webhookStatus(w)),
       el("div", { class: "card-actions" },
-        el("button", { class: "ghost sm", text: "Probar", attrs: { type: "button", id: "mywebhook-test" }, on: { click: async () => {
+        el("button", { class: "ghost sm", text: "Probar", icon: "send", attrs: { type: "button", id: "mywebhook-test" }, on: { click: async () => {
           try { await api("POST", "/api/account/webhook/test"); cardMsg("mywebhook-msg", "Aviso de prueba entregado.", true); }
           catch (e) { cardMsg("mywebhook-msg", e.message); }
           load();
         } } }),
-        el("button", { class: "ghost sm danger-text", text: "Quitar", attrs: { type: "button" }, on: { click: async () => {
+        el("button", { class: "ghost sm danger-text", text: "Quitar", icon: "trash", attrs: { type: "button" }, on: { click: async () => {
           try { await api("DELETE", "/api/account/webhook"); cardMsg("mywebhook-msg", "Webhook quitado.", true); }
           catch (e) { cardMsg("mywebhook-msg", e.message); }
           load();
@@ -1837,8 +1859,8 @@ $("code-copy").addEventListener("click", async () => {
   if (!st.newCode) return;
   try {
     await navigator.clipboard.writeText(st.newCode.code);
-    $("code-copy").textContent = "Copiado";
-    setTimeout(() => { $("code-copy").textContent = "Copiar"; }, 1500);
+    setLabel($("code-copy"), "Copiado", "check");
+    setTimeout(() => setLabel($("code-copy"), "Copiar", "copy"), 1500);
   } catch { /* sin portapapeles */ }
 });
 
@@ -1974,8 +1996,8 @@ async function renderDetail(id) {
   if (s.end_reason) rows.push(["Fin", END_REASONS[s.end_reason] || s.end_reason]);
   $("detail-info").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", { text: k }), el("dd", {}, v)]));
   const items = events.slice().reverse().map((e) => el("li", {},
-    el("div", { text: e.type === "consent_granted" && e.meta && e.meta.via === "install"
-      ? "Permiso dado al instalar" : (EVENT_LABELS[e.type] || e.type) }),
+    el("div", { class: "ev" }, icon(EVENT_ICONS[e.type] || "info-circle"), e.type === "consent_granted" && e.meta && e.meta.via === "install"
+      ? "Permiso dado al instalar" : (EVENT_LABELS[e.type] || e.type)),
     el("div", { class: "t", text: new Date(e.at).toLocaleTimeString() + (e.ip ? " · " + e.ip : "") }),
   ));
   $("detail-events").replaceChildren(...items);
@@ -2230,7 +2252,7 @@ document.addEventListener("click", (ev) => {
 $("viewer-scale").addEventListener("click", () => {
   const stage = $("viewer-stage");
   stage.classList.toggle("fit");
-  $("viewer-scale").textContent = stage.classList.contains("fit") ? "Tamaño real" : "Ajustar a la ventana";
+  setLabel($("viewer-scale"), stage.classList.contains("fit") ? "Tamaño real" : "Ajustar a la ventana");
 });
 
 $("viewer-full").addEventListener("click", async () => {
@@ -2242,7 +2264,7 @@ $("viewer-full").addEventListener("click", async () => {
 // En pantalla completa, Chrome/Edge permiten capturar teclas como Win o Alt+Tab.
 document.addEventListener("fullscreenchange", () => {
   const full = Boolean(document.fullscreenElement);
-  $("viewer-full").textContent = full ? "Salir de pantalla completa" : "Pantalla completa";
+  setLabel($("viewer-full"), full ? "Salir de pantalla completa" : "Pantalla completa", full ? "minimize" : "maximize");
   if (navigator.keyboard && navigator.keyboard.lock) {
     if (full) navigator.keyboard.lock().catch(() => {});
     else navigator.keyboard.unlock();

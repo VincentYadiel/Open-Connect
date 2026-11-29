@@ -22,6 +22,11 @@ const HQFiles = (() => {
     const e = document.createElement(tag);
     if (props.class) e.className = props.class;
     if (props.text !== undefined) e.textContent = props.text;
+    if (props.icon) {
+      e.prepend(icon(props.icon));
+      e.classList.add("has-ic");
+      if (!props.text) e.classList.add("icon-only");
+    }
     if (props.title) e.title = props.title;
     for (const [k, v] of Object.entries(props.attrs || {})) e.setAttribute(k, v);
     for (const [k, fn] of Object.entries(props.on || {})) e.addEventListener(k, fn);
@@ -92,7 +97,7 @@ const HQFiles = (() => {
           dblclick: () => (e.dir ? list(full) : download({ ...e, full })),
         },
       },
-        el("td", { class: "f-icon", text: e.dir ? "📁" : "📄" }),
+        el("td", { class: "f-icon" }, icon(...fileIcon(e, m.path === ""))),
         el("td", { class: "f-name", text: e.name, title: full }),
         el("td", { class: "f-size", text: e.dir ? "" : fmtSize(e.size) }),
         el("td", { class: "f-date", text: fmtDate(e.mtime) }));
@@ -125,7 +130,7 @@ const HQFiles = (() => {
       t.rateBytes = t.done;
       t.rateAt = now;
     }
-    const arrow = t.dir === "down" ? "↓" : "↑";
+    const arrow = t.dir === "down" ? "arrow-down" : "arrow-up";
     const states = {
       wait: "esperando…", run: "", paused: "en pausa (reconectando)", done: "completo",
       error: "error: " + (t.error || ""), cancel: "cancelado",
@@ -137,13 +142,13 @@ const HQFiles = (() => {
     const bar = el("progress", { attrs: { max: t.size > 0 ? String(t.size) : "1", value: String(t.size > 0 ? t.done : t.state === "done" ? 1 : 0) } });
     const actions = el("span", { class: "t-actions" });
     if (t.state === "run" || t.state === "wait" || t.state === "paused") {
-      actions.append(el("button", { class: "ghost", text: "✕", title: "Cancelar", attrs: { type: "button" }, on: { click: () => cancel(t) } }));
+      actions.append(el("button", { class: "ghost", icon: "x", title: "Cancelar", attrs: { type: "button", "aria-label": "Cancelar" }, on: { click: () => cancel(t) } }));
     } else if (t.state === "error") {
-      actions.append(el("button", { class: "ghost", text: "Reintentar", attrs: { type: "button" }, on: { click: () => retry(t) } }));
+      actions.append(el("button", { class: "ghost", text: "Reintentar", icon: "refresh", attrs: { type: "button" }, on: { click: () => retry(t) } }));
     }
     t.row.className = "t-row " + t.state;
     t.row.replaceChildren(
-      el("div", { class: "t-head" }, el("span", { class: "t-arrow", text: arrow }), el("span", { class: "t-name", text: t.name, title: t.target || "" }), actions),
+      el("div", { class: "t-head" }, el("span", { class: "t-arrow" }, icon(arrow)), el("span", { class: "t-name", text: t.name, title: t.target || "" }), actions),
       bar,
       el("div", { class: "t-detail", text: detail }));
   }

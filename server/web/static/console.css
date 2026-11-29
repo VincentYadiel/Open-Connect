@@ -254,3 +254,32 @@ a.button-link { display: inline-flex; align-items: center; text-decoration: none
 .t-detail { color: var(--muted); font-size: .78rem; }
 .t-row.done .t-arrow { color: var(--ok); }
 .t-row.error .t-detail { color: var(--danger); }
+
+/* Íconos (static/icons.svg, Tabler Icons; ver static/icons.js) */
+.ic { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round; vertical-align: -0.2em; }
+.has-ic { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+button.icon-only { display: inline-flex; align-items: center; justify-content: center; padding: 5px 7px; }
+button.sm.icon-only { padding: 3px 6px; }
+.side-toggle { display: grid; place-items: center; }
+.side-toggle .ic { width: 14px; height: 14px; stroke-width: 2.4; }
+.menu-list button.has-ic { justify-content: flex-start; width: 100%; }
+.stat .k { display: flex; align-items: center; gap: 6px; }
+.stat .k .ic { color: var(--blue); }
+.timeline .ev { display: flex; align-items: center; gap: 6px; }
+.timeline .ev .ic { color: var(--muted); }
+.t-arrow .ic { color: var(--blue); stroke-width: 2.2; }
+.f-icon .ic { width: 20px; height: 20px; vertical-align: middle; }
+/* Color por tipo de archivo (como el Explorador de Windows) */
+.ft-folder { color: #c98a16; }
+.ft-drive { color: #5f7385; }
+.ft-image { color: #1d9e75; }
+.ft-pdf { color: #d72d30; }
+.ft-archive { color: #7f77dd; }
+.ft-doc { color: #2c5cc5; }
+.ft-sheet { color: #1e7d45; }
+.ft-slides { color: #d85a30; }
+.ft-media { color: #c0458a; }
+.ft-app { color: #12344d; }
+.ft-code { color: #0f6e8c; }
+.ft-text, .ft-other { color: #5f7385; }
