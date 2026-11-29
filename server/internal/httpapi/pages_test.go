@@ -26,7 +26,7 @@ func TestPages(t *testing.T) {
 		t.Fatal("falta el mensaje de error")
 	}
 	code, body, _ = get("consola.test", "/")
-	if code != 200 || !strings.Contains(body, `src="/static/console.js"`) || strings.Contains(body, "<script>") {
+	if code != 200 || !strings.Contains(body, `src="/static/console.js?v=`) || strings.Contains(body, "<script>") {
 		t.Fatalf("consola: %d", code)
 	}
 	code, body, ct = get("consola.test", "/static/console.js")

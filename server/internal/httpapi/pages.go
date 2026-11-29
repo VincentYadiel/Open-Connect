@@ -4,14 +4,16 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
+	"strings"
 	"time"
 
 	"soporte/server/web"
 )
 
 var (
-	publicTmpl  = template.Must(template.ParseFS(web.FS, "templates/public.html"))
-	consoleTmpl = template.Must(template.ParseFS(web.FS, "templates/console.html"))
+	tmplFuncs   = template.FuncMap{"asset": assetURL}
+	publicTmpl  = template.Must(template.New("public.html").Funcs(tmplFuncs).ParseFS(web.FS, "templates/public.html"))
+	consoleTmpl = template.Must(template.New("console.html").Funcs(tmplFuncs).ParseFS(web.FS, "templates/console.html"))
 )
 
 // Mensajes fijos para la página pública: nunca se refleja texto de la URL.
@@ -50,7 +52,14 @@ func staticHandler() http.Handler {
 	}
 	fsrv := http.StripPrefix("/static/", http.FileServerFS(sub))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-cache")
+		// Con la huella vigente (ver assets.go) la dirección es única para este
+		// contenido: se cachea un año. Sin huella, el navegador vuelve a preguntar.
+		name := strings.TrimPrefix(r.URL.Path, "/static/")
+		if v := r.URL.Query().Get("v"); v != "" && v == assetVersions[name] {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
 		fsrv.ServeHTTP(w, r)
 	})
 }

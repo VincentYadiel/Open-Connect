@@ -4,6 +4,8 @@
 "use strict";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
+// Dirección del sprite con su huella de contenido (la pone el servidor en <body>).
+const ICON_SPRITE = document.body.dataset.icons || "/static/icons.svg";
 
 /** Devuelve <svg class="ic"> con el ícono `name` (sin el prefijo «i-»). */
 function icon(name, cls) {
@@ -12,7 +14,7 @@ function icon(name, cls) {
   s.setAttribute("aria-hidden", "true");
   s.setAttribute("focusable", "false");
   const u = document.createElementNS(SVG_NS, "use");
-  u.setAttribute("href", "/static/icons.svg#i-" + name);
+  u.setAttribute("href", ICON_SPRITE + "#i-" + name);
   s.append(u);
   return s;
 }
