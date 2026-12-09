@@ -5,6 +5,14 @@ el instalador de una línea, los paquetes Docker y Linux y el agente de Windows.
 servidor, vuelve a correr el instalador de una línea; las PCs instaladas se actualizan desde la
 consola («Actualizar»).
 
+## 0.13.1
+
+- **Agente**: `serde_json` 1.0.157, que corrige tres fallas publicadas el 2026-12-06 en la 1.0.154
+  (RUSTSEC-2026-0649, -0650 y -0659). El agente solo lee JSON de tu servidor, por una conexión
+  verificada, así que el riesgo era bajo; igual conviene actualizar las PCs desde la consola.
+- También se actualizan `serde`, `sha2` y `pin-project-lite`, cuyas versiones anteriores sus autores
+  retiraron.
+
 ## 0.13.0
 
 - **Varias pantallas**: si la PC tiene más de una, el visor muestra un selector «1, 2… / Todas».
