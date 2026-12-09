@@ -2,7 +2,11 @@
 body.console { overflow: hidden; }
 
 /* Login */
-.login { min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--navy); }
+/* El body no se desplaza (ver arriba): estas pantallas se desplazan solas si la tarjeta no
+   entra (p. ej. «Configura tu cuenta» con el QR en una ventana baja). Los márgenes automáticos
+   la centran cuando entra y la dejan arriba, sin cortarla, cuando no. */
+.login { height: 100vh; overflow-y: auto; display: grid; padding: 16px; background: var(--navy); }
+.login > * { margin: auto; }
 .login-card { width: 100%; max-width: 380px; padding: 28px; }
 .login-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
 .login-brand .brand-name { font-size: 1.3rem; }
@@ -196,9 +200,11 @@ a.button-link { display: inline-flex; align-items: center; text-decoration: none
 
 /* Visor */
 .viewer { position: fixed; inset: 0; display: flex; flex-direction: column; background: #0d1117; z-index: 10; }
-.viewer-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #fff; border-bottom: 1px solid var(--line); }
-.viewer-bar button { padding: 5px 12px; }
-.viewer-info { font-weight: 600; }
+.viewer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px; background: #fff; border-bottom: 1px solid var(--line); }
+.viewer-bar button { padding: 5px 12px; white-space: nowrap; flex: none; }
+.viewer-bar > *:not(.viewer-info):not(.topbar-sep) { flex: none; }
+.viewer-info { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#viewer-stats { white-space: nowrap; }
 .viewer-body { flex: 1; min-height: 0; display: flex; }
 .viewer-stage { flex: 1; min-width: 0; min-height: 0; overflow: auto; position: relative; display: grid; place-items: center;
   grid-template-rows: 100%; grid-template-columns: 100%; }
@@ -290,3 +296,58 @@ button.sm.icon-only { padding: 3px 6px; }
 .clip-note { border: 0; background: var(--ok-soft); color: var(--ok); font-size: .8rem; padding: 3px 10px; border-radius: 12px;
   max-width: 340px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .clip-note.ask { background: var(--warn-soft); color: var(--warn); cursor: pointer; }
+.screens-picker { display: inline-flex; align-items: stretch; border: 1px solid #cfd7df; border-radius: 4px; overflow: hidden; background: #fff; }
+.screens-picker .screens-ic { display: grid; place-items: center; padding: 0 6px 0 9px; color: var(--muted); flex: none; }
+.screens-picker .screens-ic .ic { width: 16px; height: 16px; }
+.screens-picker button { border: 0; border-radius: 0; padding: 5px 10px; background: #fff; color: var(--fg); border-left: 1px solid var(--line); }
+.screens-picker button:hover { background: #f3f5f7; }
+.screens-picker button.on { background: var(--blue-soft); color: var(--blue-dark); font-weight: 600; }
+
+/* Equipos agrupado por empresa (como los grupos de MeshCentral). */
+.grid tr.group-row { cursor: pointer; }
+.grid tr.group-row td { background: #f3f6f9; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.grid tr.group-row:hover td { background: #eaf0f5; }
+.group-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.group-head > .ic { color: var(--muted); flex: none; }
+.group-toggle { background: none; border: 0; padding: 2px; color: var(--muted); flex: none; }
+.group-name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.group-count { color: var(--muted); font-size: .85rem; white-space: nowrap; }
+.group-actions { margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none; }
+.group-actions button.link { font-size: .88rem; }
+.grid tr.device-row td:nth-child(2) { padding-left: 34px; }
+
+/* Diálogos de empresa: campo con botón al lado y lista para asignar equipos. */
+.field-row { display: flex; align-items: flex-end; gap: 8px; }
+.field-row label { flex: 1; min-width: 0; }
+.field-row button { flex: none; margin-bottom: 12px; }
+.assign-list { max-height: 320px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 10px; margin-bottom: 10px; }
+.assign-list p { margin: 8px 0; }
+label.assign-item { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); margin: 0; }
+label.assign-item:last-child { border-bottom: 0; }
+label.assign-item input { grid-row: span 2; align-self: center; }
+label.assign-item .sub { color: var(--muted); font-size: .82rem; }
+
+/* Visor: casilla «Controlar mouse y teclado» (sin control, el foco del visor va en gris). */
+.viewer-control { display: flex; align-items: center; gap: 6px; font-weight: 400; font-size: .9rem; margin: 0; white-space: nowrap; cursor: pointer; }
+.viewer-control input { width: 16px; height: 16px; margin: 0; }
+.view-only #screen:focus { box-shadow: 0 0 0 2px var(--muted); }
+
+/* Ventanas angostas: la columna de botones (Ver, Terminar, Conectar…) queda fija a la
+   derecha, así se ve aunque la tabla no entre y haya que desplazarla de costado. */
+.grid th.actions, .grid td.actions { position: sticky; right: 0; background: #fff; box-shadow: -8px 0 8px -8px rgba(18,52,77,.18); }
+.grid th.actions { background: #f9fafb; }
+.grid tbody tr:hover td.actions { background: #f7f9fb; }
+.grid tbody tr.selected td.actions { background: var(--blue-soft); }
+.grid tr.revoked td.actions { background: #fff; }
+/* Y lo menos necesario se esconde (sigue en el detalle de la sesión). */
+@media (max-width: 1440px) {
+  .grid .col-dur, .grid .col-op { display: none; }
+  .grid td.note { max-width: 200px; }
+}
+/* Barra de arriba en ventanas angostas: el título no se corta y los botones no se parten;
+   se esconden la descripción de la página y el nombre junto al avatar. */
+.topbar > button { white-space: nowrap; flex: none; }
+.page-head { min-width: 0; }
+@media (max-width: 1280px) {
+  .page-sub, #who { display: none; }
+}

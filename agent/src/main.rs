@@ -22,6 +22,7 @@ mod log;
 mod overlay;
 mod platform;
 mod protocol;
+mod screens;
 mod session;
 mod transfers;
 mod update;

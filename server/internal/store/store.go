@@ -234,7 +234,7 @@ type SupportSession struct {
 const sessionCols = `id::text, state, created_by, created_at, code_expires_at, code_used_at, agent_connected_at,
 	consented_at, active_at, ended_at, end_reason, agent_hostname, agent_username, client_id, note, device_id::text,
 	(SELECT c.name FROM clients c WHERE c.id = support_sessions.client_id),
-	(SELECT c.company FROM clients c WHERE c.id = support_sessions.client_id),
+	coalesce((SELECT c.company FROM clients c WHERE c.id = support_sessions.client_id), support_sessions.company),
 	(SELECT coalesce(o.display_name, o.username) FROM operators o WHERE o.id = support_sessions.created_by),
 	coalesce((SELECT c.deleted_at IS NOT NULL FROM clients c WHERE c.id = support_sessions.client_id), false)`
 
@@ -252,6 +252,13 @@ func scanSession(row pgx.Row) (*SupportSession, error) {
 // CreateSupportSession crea una sesión con su código (como HMAC). Antes marca como
 // vencidos los códigos pendientes caducados y respeta el tope de códigos activos.
 func (s *Store) CreateSupportSession(ctx context.Context, codeHMAC []byte, operatorID int64, clientID *int64, note string, now, expires time.Time, maxActive int) (*SupportSession, error) {
+	return s.CreateCompanySession(ctx, codeHMAC, operatorID, clientID, "", note, now, expires, maxActive)
+}
+
+// CreateCompanySession es CreateSupportSession con la empresa (nombre exacto de una
+// que existe; "" = ninguna) para una sesión sin PC: la PC que se instale con el
+// código queda en ella. Con PC, manda la empresa de la PC.
+func (s *Store) CreateCompanySession(ctx context.Context, codeHMAC []byte, operatorID int64, clientID *int64, company, note string, now, expires time.Time, maxActive int) (*SupportSession, error) {
 	var out *SupportSession
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// Serializa la creación para que el tope de activos sea exacto.
@@ -270,8 +277,11 @@ func (s *Store) CreateSupportSession(ctx context.Context, codeHMAC []byte, opera
 			return ErrTooManyActive
 		}
 		var err error
-		out, err = scanSession(tx.QueryRow(ctx, `INSERT INTO support_sessions (code_hmac, code_expires_at, created_by, created_at, client_id, note)
-			VALUES ($1,$2,$3,$4,$5,nullif($6, '')) RETURNING `+sessionCols, codeHMAC, expires, operatorID, now, clientID, note))
+		if clientID != nil {
+			company = ""
+		}
+		out, err = scanSession(tx.QueryRow(ctx, `INSERT INTO support_sessions (code_hmac, code_expires_at, created_by, created_at, client_id, note, company)
+			VALUES ($1,$2,$3,$4,$5,nullif($6, ''),nullif($7, '')) RETURNING `+sessionCols, codeHMAC, expires, operatorID, now, clientID, note, company))
 		if isUniqueViolation(err) {
 			return ErrCodeCollision
 		}

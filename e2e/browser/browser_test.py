@@ -77,16 +77,30 @@ with sync_playwright() as p:
     page.click("#login-form button[type=submit]")
     expect(page.locator("#who")).to_have_text("Técnico de prueba")
 
-    # Cliente nuevo y sesión para ese cliente.
-    page.click("#new-client")
-    page.fill("#client-form input[name=company]", "Acme")
-    page.fill("#client-form input[name=name]", "Ana Pérez")
-    page.click("#client-form button[type=submit]")
-    expect(page.locator("#list-title")).to_have_text("Ana Pérez")
-    page.click("#new-session")
+    # Empresa nueva (vacía) y sesión con código para ella desde su grupo en Equipos:
+    # la PC que se instale con el código queda en esa empresa.
+    expect(page.locator("#new-client")).to_have_count(0)
+    page.click("#new-company")
+    page.fill("#company-form input[name=name]", "Acme")
+    page.click("#company-form button[type=submit]")
+    expect(page.locator("#list-error")).to_contain_text("Empresa «Acme» creada")
+    page.evaluate("location.hash = '#/equipos'")
+    group = page.locator("#devices-body tr.group-row[data-company='Acme']")
+    expect(group).to_contain_text("sin equipos")
+    group.locator("button", has_text="Nueva sesión").click()
+    expect(page.locator("#session-company option:checked")).to_have_text("Acme")
+    expect(page.locator("#session-client")).to_have_value("")
+    # Desde el mismo diálogo también se crea una empresa (y queda elegida).
+    page.click("#session-new-company")
+    page.fill("#company-form input[name=name]", "Beta")
+    page.click("#company-form button[type=submit]")
+    expect(page.locator("#session-company option:checked")).to_have_text("Beta")
+    page.select_option("#session-company", label="Acme")
+    page.screenshot(path=f"{W}/1b-nueva-sesion.png")
     page.fill("#session-form input[name=note]", "prueba de archivos")
     page.click("#session-form button[type=submit]")
     expect(page.locator("#code-card")).to_be_visible()
+    expect(page.locator("#code-client")).to_have_text("Acme")
     code = page.locator("#code").inner_text().replace(" ", "")
     page.screenshot(path=f"{W}/1-consola.png")
 
@@ -100,7 +114,9 @@ with sync_playwright() as p:
     # El portapapeles del "equipo" es un archivo; lo de antes de la sesión no se envía.
     clip_file = f"{W}/portapapeles.txt"
     open(clip_file, "w", encoding="utf-8").write("de antes de la sesión")
-    env = {**os.environ, "HOME": home, "HQ_DATA_DIR": f"{W}/datos", "SOPORTE_CLIPBOARD_FILE": clip_file}
+    # Dos pantallas simuladas: 640×360 (principal) y 480×360 a su derecha.
+    env = {**os.environ, "HOME": home, "HQ_DATA_DIR": f"{W}/datos", "SOPORTE_CLIPBOARD_FILE": clip_file,
+           "SOPORTE_FAKE_SCREENS": "2"}
     subprocess.run([f"{W}/agent", exe], env=env, stderr=log, check=True, timeout=30)
     agent = subprocess.Popen([f"{W}/agent", "--service"], env=env, stderr=log)
 
@@ -113,6 +129,32 @@ with sync_playwright() as p:
     # Entrada: clic y tecla.
     page.click("#screen", position={"x": 100, "y": 80})
     page.keyboard.press("KeyA")
+
+    # Solo ver: sin «Controlar mouse y teclado», ni el mouse ni el teclado llegan al equipo.
+    clicks = lambda: open(f"{W}/agente.log", encoding="utf-8").read().count("MouseButton")
+    expect(page.locator("#viewer-control")).to_be_checked()
+    page.uncheck("#viewer-control")
+    expect(page.locator("#viewer-keys")).to_be_disabled()
+    expect(page.locator("#viewer-clip-note")).to_contain_text("Solo ver")
+    page.wait_for_timeout(300)
+    before = clicks()
+    page.click("#screen", position={"x": 120, "y": 90})
+    page.keyboard.press("KeyB")
+    page.wait_for_timeout(1000)
+    alog = open(f"{W}/agente.log", encoding="utf-8").read()
+    assert clicks() == before and "tecla KeyB" not in alog, "con «solo ver» llegó entrada al equipo"
+    page.screenshot(path=f"{W}/2c-visor-solo-ver.png")
+    assert page.locator("#viewer-end").bounding_box()["x"] + 40 < page.viewport_size["width"], "la barra del visor no entra"
+    page.check("#viewer-control")
+    expect(page.locator("#viewer-keys")).to_be_enabled()
+    page.click("#screen", position={"x": 120, "y": 90})
+    page.keyboard.press("KeyB")
+    for _ in range(30):
+        if "tecla KeyB abajo" in open(f"{W}/agente.log", encoding="utf-8").read():
+            break
+        time.sleep(0.1)
+    else:
+        raise AssertionError("con el control de vuelta, la tecla no llegó")
 
     # Portapapeles: lo que pega el técnico llega al equipo antes que la V.
     expect(page.locator("#viewer-clip")).to_have_attribute("aria-pressed", "true")
@@ -146,6 +188,32 @@ with sync_playwright() as p:
     assert page.evaluate("navigator.clipboard.readText()") == "copiado en el equipo", "llegó con el portapapeles apagado"
     page.click("#viewer-clip")
     expect(page.locator("#viewer-clip")).to_have_attribute("aria-pressed", "true")
+
+    # Varias pantallas: empieza en la principal; se elige otra o todas.
+    picker = page.locator("#viewer-screens")
+    expect(picker).to_be_visible()
+    expect(picker.locator("button")).to_have_count(3)  # 1, 2 y Todas
+    expect(picker.locator("button[data-screen='0']")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#screen")).to_have_attribute("width", "640")
+    picker.locator("button[data-screen='1']").click()
+    expect(picker.locator("button[data-screen='1']")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#screen")).to_have_attribute("width", "480")
+    page.click("#screen")  # centro de la pantalla 2 → píxel ~(880, 180) del escritorio
+    px = None
+    for _ in range(30):
+        alog = open(f"{W}/agente.log", encoding="utf-8").read()
+        hits = [l for l in alog.splitlines() if "MouseButton" in l and "píxel (" in l]
+        if hits:
+            px = tuple(int(v) for v in hits[-1].split("píxel (")[1].rstrip(")").split(", "))
+            break
+        time.sleep(0.1)
+    assert px and 860 <= px[0] <= 900 and 170 <= px[1] <= 190, f"clic en la pantalla 2 fuera de lugar: {px}"
+    picker.locator("button[data-screen='-1']").click()
+    expect(page.locator("#screen")).to_have_attribute("width", "1120")
+    page.wait_for_timeout(800)
+    page.screenshot(path=f"{W}/2b-visor-pantallas.png")
+    picker.locator("button[data-screen='0']").click()
+    expect(page.locator("#screen")).to_have_attribute("width", "640")
 
     # Explorador.
     page.click("#viewer-files")
@@ -215,12 +283,73 @@ with sync_playwright() as p:
         page.evaluate(f"location.hash = '{h}'")
         page.wait_for_timeout(1200)
         page.screenshot(path=f"{W}/{name}.png")
+    # Ventana angosta (laptop con zoom): la columna de botones queda fija a la derecha y
+    # lo menos necesario se esconde.
+    vp = page.viewport_size
+    page.set_viewport_size({"width": 1100, "height": 700})
+    page.evaluate("location.hash = '#/equipos'")
+    btn = page.locator("#devices-body button", has_text="Conectar").first
+    expect(btn).to_be_visible()
+    bb = btn.bounding_box()
+    assert bb["x"] + bb["width"] <= 1100, f"Conectar queda fuera de la ventana: {bb}"
+    page.evaluate("location.hash = '#/sesiones'")
+    page.wait_for_timeout(800)
+    expect(page.locator("#sessions-wrap th", has_text="Técnico")).to_be_hidden()
+    th = page.locator("#sessions-wrap th.actions").bounding_box()
+    assert th["x"] + th["width"] <= 1100, f"la columna de botones de Sesiones queda fuera: {th}"
+    page.screenshot(path=f"{W}/5b-sesiones-angosta.png")
+    page.set_viewport_size(vp)
     page.evaluate("location.hash = '#/equipos'")
     page.wait_for_timeout(800)
+    # La PC quedó en Acme (con su nombre de Windows) y la sesión, en su historial.
+    acme = page.locator("#devices-body tr.group-row[data-company='Acme']")
+    expect(acme).to_contain_text("1 equipo")
+    expect(page.locator("#devices-body tr.group-row[data-company='Beta']")).to_contain_text("sin equipos")
     page.locator("#devices-body tr.clickable").first.click()
     expect(page.locator("#pc-card")).to_be_visible()
+    expect(page.locator("#list-subtitle")).to_have_text("Acme")
+    expect(page.locator("#sessions-body")).to_contain_text("prueba de archivos")
+    page.click("#edit-client")
+    page.fill("#client-form input[name=name]", "Ana Pérez")
+    page.click("#client-form button[type=submit]")
+    expect(page.locator("#list-title")).to_have_text("Ana Pérez")
     page.wait_for_timeout(800)
     page.screenshot(path=f"{W}/7-pc.png")
+
+    # Mover de empresa: a Beta desde la ficha; Acme no se puede borrar con PCs, Beta sí
+    # una vez vacía; y de vuelta a Acme con «Asignar equipos» (PCs sin empresa).
+    page.click("#move-client")
+    expect(page.locator("#move-what")).to_contain_text("ahora en Acme")
+    page.select_option("#move-company", label="Beta")
+    page.click("#move-form button[type=submit]")
+    expect(page.locator("#list-error")).to_contain_text("PC movida a «Beta»")
+    expect(page.locator("#list-subtitle")).to_have_text("Beta")
+    page.evaluate("location.hash = '#/empresas'")
+    beta = page.locator("#companies-body tr", has_text="Beta")
+    expect(beta.locator("td").nth(1)).to_have_text("1")
+    beta.locator("button.more").click()
+    page.locator("#row-menu button", has_text="Borrar empresa").click()
+    expect(page.locator("#list-error")).to_contain_text("todavía tiene 1 PC")
+    page.evaluate("location.hash = '#/equipos'")
+    page.locator("#devices-body tr.clickable", has_text="Ana Pérez").locator("button.more").click()
+    page.locator("#row-menu button", has_text="Mover a otra empresa").click()
+    page.select_option("#move-company", label="— Sin empresa —")
+    page.click("#move-form button[type=submit]")
+    expect(page.locator("#devices-body tr.group-row[data-company='']")).to_contain_text("1 equipo")
+    acme.locator("button", has_text="Asignar equipos").click()
+    expect(page.locator("#assign-list")).to_contain_text("Ana Pérez")
+    page.locator("#assign-list input[type=checkbox]").first.check()
+    page.click("#assign-submit")
+    expect(page.locator("#list-error")).to_contain_text("1 equipo asignado a «Acme»")
+    expect(acme).to_contain_text("1 equipo")
+    expect(page.locator("#devices-body tr.group-row[data-company='']")).to_have_count(0)
+    page.screenshot(path=f"{W}/4b-equipos-grupos.png")
+    page.evaluate("location.hash = '#/empresas'")
+    beta = page.locator("#companies-body tr", has_text="Beta")
+    beta.locator("button.more").click()
+    page.locator("#row-menu button", has_text="Borrar empresa").click()
+    expect(page.locator("#list-error")).to_contain_text("Empresa «Beta» borrada")
+    expect(page.locator("#companies-body")).not_to_contain_text("Beta")
 
     # Usuarios: el administrador da de alta a un técnico con contraseña temporal.
     expect(page.locator("#nav-usuarios")).to_be_visible()
@@ -252,6 +381,16 @@ with sync_playwright() as p:
     expect(p2.locator("#as-secret")).not_to_be_empty()
     expect(p2.locator("#as-qr")).to_be_visible()
     secret2 = p2.locator("#as-secret").inner_text().replace(" ", "")
+    # En una ventana baja la tarjeta no entra: la pantalla se desplaza con la rueda
+    # (el body de la consola no se desplaza) y se llega al botón de abajo.
+    p2.set_viewport_size({"width": 1300, "height": 560})
+    p2.mouse.move(650, 280)
+    p2.mouse.wheel(0, 2000)
+    p2.wait_for_timeout(400)
+    box = p2.locator("#account-setup-form button[type=submit]").bounding_box()
+    assert box and box["y"] + box["height"] <= 560, f"no se llega al botón de «Configura tu cuenta»: {box}"
+    assert p2.locator("#view-account-setup .login-brand").bounding_box()["y"] < 0, "no se desplazó"
+    p2.set_viewport_size({"width": 1300, "height": 850})
     p2.fill("#account-setup-form input[name=password]", temp)
     p2.fill("#account-setup-form input[name=password2]", temp)
     p2.fill("#account-setup-form input[name=totp]", totp(secret2))

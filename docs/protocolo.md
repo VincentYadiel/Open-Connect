@@ -59,6 +59,17 @@ Quien envía datos no deja más de **4 MiB** sin confirmar (`offset` enviado −
 
 El servidor registra `file_download` y `file_upload` al empezar (ruta, nombre, tamaño) y `file_transfer_done` o `file_transfer_failed` al terminar (con el SHA-256 o el error). **Nunca guarda el contenido.** Los listados de carpetas no se auditan.
 
+### Varias pantallas
+
+El agente manda la lista al empezar (después del consentimiento), cuando una consola se conecta y cuando cambia (enchufar o desenchufar un monitor; se revisa cada 3 s). La sesión empieza en la principal (decisión del usuario, 2026-11-29).
+
+| Sentido | Mensaje | Qué hace |
+|---|---|---|
+| agente → consola | `screens{screens:[{x,y,width,height,primary}], selected}` | Pantallas en píxeles del escritorio de Windows (x, y pueden ser negativos), de izquierda a derecha, hasta 16, una sola principal. `selected` es la que se muestra; `-1` = todas juntas. |
+| consola → agente | `select_screen{index}` | Mostrar la pantalla `index` (o `-1`, todas). El agente responde con `screen{width,height}` del tamaño nuevo y otra vez `screens`. |
+
+Las coordenadas de entrada siguen siendo 0..1, ahora sobre lo que se muestra: el agente las lleva al escritorio virtual (`MOUSEEVENTF_VIRTUALDESK`). Una pantalla se captura con DXGI sobre su salida de video (GDI si falla o está girada); «todas», con GDI del escritorio virtual.
+
 ### Portapapeles
 
 Solo texto, en ambos sentidos, después del consentimiento (decisión del usuario, 2026-11-29).
@@ -149,4 +160,21 @@ Conexión permanente del servicio. La autenticación va dentro del WebSocket:
 `brand_image_removed` (con `kind`: `logo` o `background`). Seguridad: `security_updated` (minutos de inactividad y redes de la
 consola). Avisos: `webhook_added`, `webhook_removed` (con
 el dominio, nunca la URL completa). PCs: `client_deleted` (con `client_id`, `name`, `company`,
-`devices_revoked`; antes van los `device_revoked` y el fin de sus sesiones).
+`devices_revoked`; antes van los `device_revoked` y el fin de sus sesiones). Empresas: `company_created`,
+`company_renamed` (con `old_name`), `company_deleted` y `clients_moved` (con `client_ids` y la empresa de destino).
+
+### Empresas
+
+Una empresa (el negocio del cliente) agrupa sus PCs; cada PC está en **una sola** empresa o en ninguna
+(tabla `companies`; las PCs, los instaladores y las sesiones con código guardan su nombre con una clave
+foránea `ON UPDATE CASCADE`, así que renombrar se propaga solo). Cualquier técnico puede:
+
+- `GET /api/companies` → `[{id, name, created_at, pcs}]`; `POST /api/companies {"name"}` (409 si ya existe,
+  sin distinguir mayúsculas); `PUT /api/companies/{id} {"name"}`; `DELETE /api/companies/{id}` (409 si
+  todavía tiene PCs vigentes; lo que quedara apuntándola, como PCs eliminadas o códigos sin usar, queda sin empresa).
+- `POST /api/clients/move {"client_ids":[…], "company_id": n | null}`: mueve PCs (todas o ninguna; 409 si en
+  el destino ya hay una PC con el mismo nombre). `null` = sin empresa.
+- `POST /api/sessions {"company_id"}` (sin `client_id`): la PC que se instale con ese código queda en esa empresa
+  con su nombre de Windows, y la sesión pasa a su historial. Con `client_id` manda la empresa de la PC.
+
+`POST /api/clients` y `PUT /api/clients/{id}` siguen aceptando `company` como texto y crean la empresa si no existe.

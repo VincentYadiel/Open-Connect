@@ -143,7 +143,7 @@
         <span id="list-subtitle" class="page-sub"></span>
       </div>
       <span class="topbar-sep"></span>
-      <button id="new-client" type="button" class="ghost has-ic" title="Agregar una PC a mano (sin agente)"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-device-desktop-plus"></use></svg>Agregar PC</button>
+      <button id="new-company" type="button" class="ghost has-ic" title="Crear una empresa (el negocio del cliente) para agrupar sus PCs"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-building-plus"></use></svg>Nueva empresa</button>
       <button id="new-session" type="button" class="primary has-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-plus"></use></svg>Nueva sesión</button>
       <div class="menu">
         <button id="user-btn" type="button" class="user-btn" aria-haspopup="true">
@@ -197,6 +197,8 @@
     <span class="topbar-sep"></span>
     <span id="viewer-stats" class="muted small"></span>
     <button id="viewer-clip-note" type="button" class="clip-note hidden" aria-live="polite"></button>
+    <span id="viewer-screens" class="screens-picker hidden" role="group" aria-label="Pantallas del equipo"></span>
+    <label class="viewer-control" title="Desmárcala para mirar sin mover el mouse ni el teclado del equipo"><input id="viewer-control" type="checkbox" checked>Controlar mouse y teclado</label>
     <button id="viewer-clip" type="button" class="ghost has-ic on" aria-pressed="true" title="Copiar y pegar entre tu equipo y el remoto"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-clipboard"></use></svg>Portapapeles</button>
     <button id="viewer-files" type="button" class="ghost has-ic" title="Explorador de archivos del equipo"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-folder"></use></svg>Archivos</button>
     <button id="viewer-scale" type="button" class="ghost has-ic" title="Ajustar a la ventana o tamaño real"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-aspect-ratio"></use></svg>Tamaño real</button>
@@ -259,11 +261,16 @@
 <dialog id="dlg-session" class="dialog">
   <form id="session-form" method="dialog">
     <h2>Nueva sesión</h2>
-    <p class="muted small">Se crea un código de 6 dígitos. El cliente lo escribe en la página de ayuda, descarga el programa y queda instalado.</p>
+    <p class="muted small">Se crea un código de 6 dígitos. El cliente lo escribe en la página de ayuda, descarga el programa y su PC queda instalada en la empresa que elijas.</p>
+    <div class="field-row">
+      <label>Empresa
+        <select id="session-company" name="company"></select>
+      </label>
+      <button id="session-new-company" type="button" class="ghost has-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-building-plus"></use></svg>Nueva empresa</button>
+    </div>
     <label>PC
       <select id="session-client" name="client"></select>
     </label>
-    <button id="session-new-client" type="button" class="link">+ Agregar PC nueva</button>
     <label>Nota (opcional) <input name="note" maxlength="200" placeholder="Ej.: no imprime, revisar correo"></label>
     <p id="session-error" class="error" role="alert"></p>
     <div class="dialog-actions">
@@ -275,15 +282,51 @@
 
 <dialog id="dlg-client" class="dialog">
   <form id="client-form" method="dialog">
-    <h2 id="client-form-title">Nueva PC</h2>
-    <label>Empresa (opcional) <input name="company" maxlength="80" list="companies" autocomplete="off"></label>
-    <datalist id="companies"></datalist>
+    <h2>Editar PC</h2>
+    <label>Empresa <select id="client-company" name="company"></select></label>
     <label>Nombre de la PC <input name="name" maxlength="80" required></label>
     <label>Notas (opcional) <textarea name="notes" maxlength="1000" rows="3"></textarea></label>
     <p id="client-error" class="error" role="alert"></p>
     <div class="dialog-actions">
       <button type="button" class="ghost" data-close>Cancelar</button>
       <button type="submit" class="primary">Guardar</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="dlg-company" class="dialog">
+  <form id="company-form" method="dialog">
+    <h2 id="company-form-title">Nueva empresa</h2>
+    <p class="muted small">Normalmente, el nombre del negocio del cliente. Agrupa sus PCs.</p>
+    <label>Nombre <input name="name" maxlength="80" required autocomplete="off"></label>
+    <p id="company-error" class="error" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="ghost" data-close>Cancelar</button>
+      <button type="submit" class="primary">Guardar</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="dlg-move" class="dialog">
+  <form id="move-form" method="dialog">
+    <h2>Mover a otra empresa</h2>
+    <p id="move-what" class="muted"></p>
+    <label>Empresa <select id="move-company" name="company"></select></label>
+    <p class="muted small">Cada PC está en una sola empresa: al moverla sale de la anterior.</p>
+    <p id="move-error" class="error" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="ghost" data-close>Cancelar</button>
+      <button type="submit" class="primary">Mover</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="dlg-assign" class="dialog">
+  <form id="assign-form" method="dialog">
+    <h2 id="assign-title">Asignar equipos</h2>
+    <p class="muted small">Equipos que todavía no tienen empresa. Para traer uno que ya está en otra empresa, usa «Mover a otra empresa» en ese equipo.</p>
+    <div id="assign-list" class="assign-list"></div>
+    <p id="assign-error" class="error" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="ghost" data-close>Cancelar</button>
+      <button id="assign-submit" type="submit" class="primary">Asignar</button>
     </div>
   </form>
 </dialog>

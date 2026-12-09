@@ -151,23 +151,33 @@ type NewCode struct {
 // CodeOptions son datos opcionales de una sesión nueva.
 type CodeOptions struct {
 	ClientID *int64
-	Note     string
+	// CompanyID: sin PC elegida, la PC que se instale con el código queda en esta
+	// empresa. Con PC, manda la empresa de la PC.
+	CompanyID *int64
+	Note      string
 }
 
 // CreateCode genera un código de 6 dígitos para una sesión nueva.
 func (s *Service) CreateCode(ctx context.Context, op *store.Operator, ip string, opts CodeOptions) (*NewCode, error) {
 	now := s.now()
+	company := ""
 	if opts.ClientID != nil {
 		if _, err := s.Store.Client(ctx, *opts.ClientID); err != nil {
 			return nil, ErrUnknownClient
 		}
+	} else if opts.CompanyID != nil {
+		c, err := s.Store.Company(ctx, *opts.CompanyID)
+		if err != nil {
+			return nil, ErrUnknownCompany
+		}
+		company = c.Name
 	}
 	for attempt := 0; attempt < 8; attempt++ {
 		code, err := codes.Generate(s.Rand)
 		if err != nil {
 			return nil, err
 		}
-		ss, err := s.Store.CreateSupportSession(ctx, codes.HMAC(s.Cfg.Pepper, code), op.ID, opts.ClientID, opts.Note, now, now.Add(s.Cfg.CodeTTL), s.Cfg.MaxActiveCodes)
+		ss, err := s.Store.CreateCompanySession(ctx, codes.HMAC(s.Cfg.Pepper, code), op.ID, opts.ClientID, company, opts.Note, now, now.Add(s.Cfg.CodeTTL), s.Cfg.MaxActiveCodes)
 		if errors.Is(err, store.ErrCodeCollision) {
 			continue // otro código activo ya usa esos dígitos: probar otro
 		}

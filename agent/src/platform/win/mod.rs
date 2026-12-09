@@ -5,12 +5,13 @@ mod capture;
 mod clipboard;
 mod desktop;
 mod input;
+mod monitors;
 pub mod service;
 mod tray;
 mod ui;
 
-use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
 
 use tokio::sync::mpsc;
 use windows::Win32::UI::HiDpi::{
@@ -18,13 +19,16 @@ use windows::Win32::UI::HiDpi::{
 };
 
 use crate::protocol::Action;
-use crate::session::{FrameTx, Platform};
+use crate::screens::Screens;
+use crate::session::{CaptureEvent, FrameTx, Platform};
 
 pub struct WinPlatform {
     input: input::Injector,
     bar: ui::Bar,
     tray: tray::Tray,
     clipboard: clipboard::Clipboard,
+    /// Pantallas del equipo y cuál ve el técnico (las comparten captura y entrada).
+    screens: Arc<Mutex<Screens>>,
     /// Técnico conectado (para el texto del ícono del acceso desatendido).
     operator: std::sync::Mutex<Option<String>>,
 }
@@ -35,8 +39,10 @@ impl WinPlatform {
         unsafe {
             let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         }
+        let screens = Arc::new(Mutex::new(Screens::default()));
         WinPlatform {
-            input: input::Injector::default(),
+            input: input::Injector::new(screens.clone()),
+            screens,
             bar: ui::Bar::default(),
             tray: tray::Tray::default(),
             clipboard: clipboard::Clipboard::default(),
@@ -80,8 +86,19 @@ impl Platform for WinPlatform {
     fn ask_consent(&self) -> bool {
         ui::ask_consent(&self.hostname())
     }
-    fn start_capture(&self, tx: FrameTx, stop: Arc<AtomicBool>) -> (u32, u32) {
-        capture::start(tx, stop)
+    fn start_capture(
+        &self,
+        tx: FrameTx,
+        stop: Arc<AtomicBool>,
+        events: mpsc::UnboundedSender<CaptureEvent>,
+    ) -> (u32, u32) {
+        capture::start(tx, stop, events, self.screens.clone())
+    }
+    fn screens(&self) -> Option<Screens> {
+        Some(self.screens.lock().unwrap().clone())
+    }
+    fn select_screen(&self, index: i32) -> bool {
+        self.screens.lock().unwrap().select(index)
     }
     fn inject(&self, a: &Action) {
         self.input.inject(a);

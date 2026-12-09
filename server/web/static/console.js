@@ -93,6 +93,7 @@ const END_REASONS = {
 const st = {
   me: null,
   clients: [],
+  companies: [], // [{id, name, pcs}]
   sessions: [],
   devices: [],
   latest: null,
@@ -102,8 +103,9 @@ const st = {
   newCode: null, // {id, code, until}
   detailId: null,
   // Filtros y orden de cada lista (se conservan al cambiar de página).
-  dev: { q: "", company: "", status: "active", sort: "name", dir: 1, sel: new Set() },
-  ses: { q: "", company: "", state: "all", sort: "created", dir: -1 },
+  // company: "*" todas, "" sin empresa, o el nombre de una.
+  dev: { q: "", company: "*", status: "active", sort: "name", dir: 1, sel: new Set() },
+  ses: { q: "", company: "*", state: "all", sort: "created", dir: -1 },
   emp: { q: "", sort: "name", dir: 1 },
   usr: { q: "", sort: "name", dir: 1 },
 };
@@ -199,18 +201,23 @@ function deviceOf(clientId) {
   return list.find((d) => !d.revoked_at) || list.sort((a, b) => cmp(b.enrolled_at, a.enrolled_at))[0] || null;
 }
 
+/** Nombres de las empresas (en orden) y "" al final si hay PCs sin empresa. */
 function companies() {
-  const set = new Set();
-  for (const c of st.clients) set.add(c.company || "");
-  return [...set].sort((a, b) => (a === "") - (b === "") || fold(a).localeCompare(fold(b)));
+  const names = st.companies.map((c) => c.name);
+  if (st.clients.some((c) => !c.company)) names.push("");
+  return names;
 }
 
+const companyByName = (name) => st.companies.find((c) => c.name === name) || null;
+
+/** Llena el filtro de empresa ("*" = todas) y devuelve el valor que quedó elegido. */
 function companyOptions(selectEl, value, allLabel) {
   const opts = [el("option", { text: allLabel, attrs: { value: "*" } })];
   for (const c of companies()) opts.push(el("option", { text: c || "Sin empresa", attrs: { value: c } }));
   selectEl.replaceChildren(...opts);
-  selectEl.value = value === "" || value === undefined ? "*" : value;
-  if (selectEl.value !== (value === "" || value === undefined ? "*" : value)) selectEl.value = "*";
+  selectEl.value = value;
+  if (selectEl.value !== value) selectEl.value = "*";
+  return selectEl.value;
 }
 
 // ---------- Login ----------
@@ -393,14 +400,16 @@ function stopPolling() {
 async function refresh() {
   try {
     const q = st.page === "pc" ? "?client=" + st.pcId : "";
-    const [clients, sessions, devices, latest] = await Promise.all([
+    const [clients, companyList, sessions, devices, latest] = await Promise.all([
       api("GET", "/api/clients"),
+      api("GET", "/api/companies"),
       api("GET", "/api/sessions" + q),
       api("GET", "/api/devices"),
       api("GET", "/api/agent/latest").catch(() => null),
     ]);
     st.latest = latest ? latest.version : null;
     st.clients = clients;
+    st.companies = companyList;
     st.sessions = sessions;
     st.devices = devices;
     if ($("list-error").dataset.kind !== "info") $("list-error").textContent = "";
@@ -439,7 +448,8 @@ function setTitle(title, sub) {
  */
 function makeTable(bodyId, cols, state, onSort) {
   const head = el("tr", {}, ...cols.map((c) => {
-    const th = el("th", { class: (c.cls || "") + (c.sort ? " sortable" : ""), text: c.label || "" });
+    const cls = (c.cls || (c.key === "act" ? "actions" : "")) + (c.sort ? " sortable" : "");
+    const th = el("th", { class: cls.trim(), text: c.label || "" });
     if (c.check) th.append(c.check);
     if (c.sort) {
       th.dataset.key = c.key;
@@ -508,17 +518,17 @@ function sessionRow(s, opts) {
   const cells = [
     el("td", {}, badge(s.state, s)),
     el("td", { text: fmtStart(s.created_at) }),
-    el("td", { text: fmtDuration(s) }),
+    el("td", { class: "col-dur", text: fmtDuration(s) }),
   ];
   if (!opts || !opts.hidePc) {
     cells.push(el("td", {}, el("span", { class: "name", text: pcName(s) }),
       el("span", { class: "sub", text: s.client_company || "" })));
   }
   cells.push(
-    el("td", { text: s.agent_hostname || "—" }),
-    el("td", { text: s.agent_username || "—" }),
+    el("td", {}, el("span", { text: s.agent_hostname || "—" }),
+      s.agent_username ? el("span", { class: "sub", text: s.agent_username }) : null),
     el("td", { class: "note", text: s.note || (s.device_id ? "Acceso desatendido" : "") }),
-    el("td", { text: s.operator_name || "" }),
+    el("td", { class: "col-op", text: s.operator_name || "" }),
     sessionActions(s));
   return el("tr", { class: "clickable" + (st.detailId === s.id ? " selected" : ""), on: { click: () => openDetail(s.id) } }, ...cells);
 }
@@ -526,12 +536,11 @@ function sessionRow(s, opts) {
 const SESSION_COLS = (hidePc) => [
   { key: "state", label: "Estado", sort: true },
   { key: "created", label: "Inicio", sort: true },
-  { key: "duration", label: "Duración" },
+  { key: "duration", label: "Duración", cls: "col-dur" },
   ...(hidePc ? [] : [{ key: "pc", label: "PC", sort: true }]),
-  { key: "host", label: "Equipo", sort: true },
-  { key: "user", label: "Usuario" },
+  { key: "host", label: "Equipo y usuario", sort: true },
   { key: "note", label: "Nota" },
-  { key: "op", label: "Técnico", sort: true },
+  { key: "op", label: "Técnico", sort: true, cls: "col-op" },
   { key: "act", label: "" },
 ];
 
@@ -581,7 +590,7 @@ const pagePanel = {
     $("panel-stats").replaceChildren(
       statCard("Equipos en línea", String(online), "de " + active.length, "#/equipos", "device-desktop"),
       statCard("Sesiones en curso", String(live), "", "#/sesiones", "plug-connected"),
-      statCard("Empresas", String(companies().filter(Boolean).length), "", "#/empresas", "building"),
+      statCard("Empresas", String(st.companies.length), "", "#/empresas", "building"),
       statCard("Agente publicado", st.latest || "—", !st.latest ? "sin publicar" : old ? old + " por actualizar" : active.length ? "todos al día" : "", "#/equipos", "rocket"));
     const recent = st.sessions.slice(0, 7).map((s) => el("tr", { class: "clickable", on: { click: () => openDetail(s.id) } },
       el("td", {}, badge(s.state, s)), el("td", { text: fmtStart(s.created_at) }),
@@ -616,7 +625,8 @@ function deviceMenu(d) {
   const items = [];
   const c = st.clients.find((x) => x.id === d.client_id);
   if (outdated(d) && d.online && !d.updating) items.push(["Actualizar a " + st.latest, () => updateDevice(d)]);
-  if (c) items.push(["Editar PC y notas", () => openClientDialog(c, false)]);
+  if (c) items.push(["Editar PC y notas", () => openClientDialog(c)]);
+  items.push(["Mover a otra empresa", () => openMoveDialog([d.client_id], d.client_name, d.client_company || "")]);
   items.push(["Ver ficha", () => { location.hash = "#/pc/" + d.client_id; }]);
   if (!d.revoked_at) items.push(["Revocar acceso", () => revokeDevice(d), "danger-text"]);
   items.push(["Eliminar PC", () => deleteClient({ id: d.client_id, name: d.client_name }, Boolean(!d.revoked_at)), "danger-text"]);
@@ -630,24 +640,97 @@ function filteredDevices() {
     if (f.status === "online" && !d.online) return false;
     if (f.status === "offline" && d.online) return false;
     if (f.status === "outdated" && !outdated(d)) return false;
-    if (f.company !== "" && f.company !== "*" && (d.client_company || "") !== f.company) return false;
+    if (f.company !== "*" && (d.client_company || "") !== f.company) return false;
     if (q && ![d.client_name, d.hostname, d.client_company, d.win_user].some((v) => fold(v).includes(q))) return false;
     return true;
   });
   const key = {
     name: (d) => fold(d.client_name),
-    company: (d) => fold(d.client_company || "~"),
     status: (d) => (d.live_session_id ? 0 : d.online ? 1 : 2),
     user: (d) => fold(d.win_user),
     seen: (d) => (d.online ? "9" : d.last_seen_at || ""),
     version: (d) => d.agent_version || "",
-  }[f.sort];
+  }[f.sort] || ((d) => fold(d.client_name));
   return list.sort((a, b) => f.dir * cmp(key(a), key(b)) || cmp(fold(a.client_name), fold(b.client_name)));
+}
+
+// Empresas plegadas en Equipos (se recuerdan en este navegador; "" = sin empresa).
+const collapsed = new Set();
+try { for (const k of JSON.parse(localStorage.getItem("oc.groups") || "[]")) if (typeof k === "string") collapsed.add(k); } catch { /* sin almacenamiento */ }
+
+function toggleGroup(name) {
+  if (collapsed.has(name)) collapsed.delete(name); else collapsed.add(name);
+  try { localStorage.setItem("oc.groups", JSON.stringify([...collapsed])); } catch { /* sin almacenamiento */ }
+  pageEquipos.update();
+}
+
+/** Acciones de una empresa (menú ⋯ en Equipos y Empresas). */
+function companyMenu(k) {
+  return [
+    ["Nueva sesión para esta empresa", () => openSessionDialog({ company: k.name })],
+    ["Asignar equipos", () => openAssignDialog(k)],
+    ["Renombrar", () => openCompanyDialog(k)],
+    ["Borrar empresa", () => deleteCompany(k), "danger-text"],
+  ];
+}
+
+/** Fila de título de una empresa en Equipos: se pliega con un clic. */
+function groupRow(name, devs, colspan) {
+  const k = companyByName(name);
+  const closed = collapsed.has(name);
+  const online = devs.filter((d) => d.online).length;
+  const label = name || "Sin empresa";
+  const actions = el("span", { class: "group-actions" },
+    el("button", {
+      class: "link", text: "Nueva sesión", attrs: { type: "button" },
+      on: { click: (ev) => { ev.stopPropagation(); openSessionDialog({ company: name }); } },
+    }));
+  if (k) {
+    actions.append(
+      el("button", { class: "link", text: "Asignar equipos", attrs: { type: "button" }, on: { click: (ev) => { ev.stopPropagation(); openAssignDialog(k); } } }),
+      moreButton(() => companyMenu(k)));
+  }
+  return el("tr", { class: "group-row", attrs: { "data-company": name }, on: { click: () => toggleGroup(name) } },
+    el("td", { attrs: { colspan: String(colspan) } },
+      el("div", { class: "group-head" },
+        el("button", {
+          class: "group-toggle", icon: closed ? "chevron-right" : "chevron-down",
+          attrs: { type: "button", "aria-expanded": String(!closed), "aria-label": (closed ? "Mostrar" : "Ocultar") + " los equipos de " + label },
+          on: { click: (ev) => { ev.stopPropagation(); toggleGroup(name); } },
+        }),
+        icon("building"),
+        el("span", { class: "group-name", text: label }),
+        el("span", { class: "group-count", text: devs.length ? `${devs.length} equipo${devs.length === 1 ? "" : "s"} · ${online} en línea` : "sin equipos" }),
+        actions)));
+}
+
+function deviceRow(d) {
+  const f = st.dev;
+  const [cls, label] = deviceStatus(d);
+  const check = el("input", { attrs: { type: "checkbox", "aria-label": "Seleccionar " + d.client_name } });
+  check.checked = f.sel.has(d.id);
+  check.disabled = Boolean(d.revoked_at);
+  check.addEventListener("click", (ev) => ev.stopPropagation());
+  check.addEventListener("change", () => { if (check.checked) f.sel.add(d.id); else f.sel.delete(d.id); pageEquipos.update(); });
+  const ver = el("td", { text: d.agent_version || "—" });
+  if (d.updating) ver.append(el("span", { class: "tag", text: "actualizando…" }));
+  else if (outdated(d)) ver.append(el("span", { class: "tag", text: "hay " + st.latest }));
+  const actions = el("td", { class: "actions" });
+  if (!d.revoked_at) actions.append(connectButton(d), moreButton(() => deviceMenu(d)));
+  return el("tr", { class: "clickable device-row" + (d.revoked_at ? " revoked" : ""), on: { click: () => { location.hash = "#/pc/" + d.client_id; } } },
+    el("td", { class: "check" }, check),
+    el("td", {}, el("span", { class: "name", text: d.client_name }),
+      d.hostname !== d.client_name ? el("span", { class: "sub", text: d.hostname }) : null),
+    el("td", {}, el("span", { class: "dot " + cls }), label),
+    el("td", { text: d.win_user || "—" }),
+    el("td", { text: d.online ? "ahora" : fmtSeen(d.last_seen_at) }),
+    ver,
+    actions);
 }
 
 const pageEquipos = {
   mount() {
-    setTitle("Equipos", "PCs con " + document.body.dataset.brand + " instalado");
+    setTitle("Equipos", "PCs con " + document.body.dataset.brand + " instalado, por empresa");
     const f = st.dev;
     f.sel.clear();
     const search = el("input", { class: "search", attrs: { type: "search", placeholder: "Buscar por PC, equipo, empresa o usuario", value: f.q } });
@@ -669,7 +752,6 @@ const pageEquipos = {
     const wrap = makeTable("devices-body", [
       { key: "check", cls: "check", check: all },
       { key: "name", label: "PC", sort: true },
-      { key: "company", label: "Empresa", sort: true },
       { key: "status", label: "Estado", sort: true },
       { key: "user", label: "Usuario", sort: true },
       { key: "seen", label: "Última conexión", sort: true },
@@ -677,6 +759,7 @@ const pageEquipos = {
       { key: "act", label: "" },
     ], f, () => pageEquipos.update());
     wrap.id = "devices-wrap";
+    wrap.classList.add("grouped");
     $("page").replaceChildren(
       el("p", { class: "move-note hidden", attrs: { id: "move-note", role: "status" } }),
       el("div", { class: "toolbar" }, search, company, status, el("span", { class: "count-note", attrs: { id: "dev-count" } })),
@@ -697,38 +780,29 @@ const pageEquipos = {
         (stuck ? "; " + stuck + " tiene(n) un agente anterior a la " + MOVE_MIN_VERSION + ": actualízalo(s) para que se muden" : "") +
         ". Cuando no quede ninguno, puedes quitar el nombre viejo (OC_DROP_ALIASES=1 al reinstalar).";
     }
-    companyOptions($("dev-company"), f.company, "Todas las empresas");
+    f.company = companyOptions($("dev-company"), f.company, "Todas las empresas");
     const list = filteredDevices();
     for (const id of [...f.sel]) if (!list.some((d) => d.id === id && !d.revoked_at)) f.sel.delete(id);
     markSort($("devices-wrap"), f);
     $("dev-count").textContent = list.length === 1 ? "1 equipo" : list.length + " equipos";
     $("dev-all").checked = list.length > 0 && list.every((d) => d.revoked_at || f.sel.has(d.id));
-    const rows = list.map((d) => {
-      const [cls, label] = deviceStatus(d);
-      const check = el("input", { attrs: { type: "checkbox", "aria-label": "Seleccionar " + d.client_name } });
-      check.checked = f.sel.has(d.id);
-      check.disabled = Boolean(d.revoked_at);
-      check.addEventListener("click", (ev) => ev.stopPropagation());
-      check.addEventListener("change", () => { if (check.checked) f.sel.add(d.id); else f.sel.delete(d.id); pageEquipos.update(); });
-      const ver = el("td", { text: d.agent_version || "—" });
-      if (d.updating) ver.append(el("span", { class: "tag", text: "actualizando…" }));
-      else if (outdated(d)) ver.append(el("span", { class: "tag", text: "hay " + st.latest }));
-      const actions = el("td", { class: "actions" });
-      if (!d.revoked_at) actions.append(connectButton(d), moreButton(() => deviceMenu(d)));
-      return el("tr", { class: "clickable" + (d.revoked_at ? " revoked" : ""), on: { click: () => { location.hash = "#/pc/" + d.client_id; } } },
-        el("td", { class: "check" }, check),
-        el("td", {}, el("span", { class: "name", text: d.client_name }),
-          d.hostname !== d.client_name ? el("span", { class: "sub", text: d.hostname }) : null),
-        el("td", { text: d.client_company || "—" }),
-        el("td", {}, el("span", { class: "dot " + cls }), label),
-        el("td", { text: d.win_user || "—" }),
-        el("td", { text: d.online ? "ahora" : fmtSeen(d.last_seen_at) }),
-        ver,
-        actions);
-    });
-    $("devices-body").replaceChildren(...(rows.length ? rows : [emptyRow(8, st.devices.length
+    // Un grupo por empresa (también las vacías, salvo que se esté buscando o filtrando
+    // por estado) y «Sin empresa» al final si tiene equipos.
+    const names = st.companies.map((c) => c.name);
+    for (const d of list) if (d.client_company && !names.includes(d.client_company)) names.push(d.client_company);
+    if (list.some((d) => !d.client_company)) names.push("");
+    const showEmpty = !f.q && f.status === "active";
+    const rows = [];
+    for (const name of names) {
+      if (f.company !== "*" && name !== f.company) continue;
+      const devs = list.filter((d) => (d.client_company || "") === name);
+      if (!devs.length && !showEmpty) continue;
+      rows.push(groupRow(name, devs, 7));
+      if (!collapsed.has(name)) rows.push(...devs.map(deviceRow));
+    }
+    $("devices-body").replaceChildren(...(rows.length ? rows : [emptyRow(7, st.devices.length || st.companies.length
       ? "Ningún equipo coincide con el filtro."
-      : "Todavía no hay equipos. Crea una sesión con código: al abrir el programa, la PC queda instalada y aparece aquí.")]));
+      : "Todavía no hay empresas ni equipos. Crea una empresa y después una sesión con código para ella: al abrir el programa, la PC queda instalada en esa empresa.")]));
     // Acciones sobre los seleccionados.
     const sel = list.filter((d) => f.sel.has(d.id));
     const bulk = $("dev-bulk");
@@ -738,8 +812,12 @@ const pageEquipos = {
       const b1 = el("button", { class: "ghost sm", icon: "refresh", text: `Actualizar (${upd.length})`, attrs: { type: "button" },
         on: { click: () => bulkUpdate(upd) } });
       b1.disabled = upd.length === 0;
+      const pcs = [...new Set(sel.map((d) => d.client_id))];
+      const from = [...new Set(sel.map((d) => d.client_company || ""))];
       bulk.replaceChildren(el("strong", { text: sel.length === 1 ? "1 seleccionado" : sel.length + " seleccionados" }),
         b1,
+        el("button", { class: "ghost sm", text: "Mover a otra empresa", icon: "arrows-exchange", attrs: { type: "button", id: "bulk-move" },
+          on: { click: () => openMoveDialog(pcs, pcs.length === 1 ? sel[0].client_name : pcs.length + " PCs", from.length === 1 ? from[0] : null) } }),
         el("button", { class: "ghost sm", text: "Revocar", icon: "ban", attrs: { type: "button" }, on: { click: () => bulkRevoke(sel) } }),
         el("button", { class: "ghost sm danger-text", text: "Eliminar", icon: "trash", attrs: { type: "button", id: "bulk-delete" }, on: { click: () => bulkDelete(sel) } }),
         el("button", { class: "link", text: "Quitar selección", attrs: { type: "button" }, on: { click: () => { f.sel.clear(); pageEquipos.update(); } } }));
@@ -818,18 +896,18 @@ const pageSesiones = {
   },
   update() {
     const f = st.ses, q = fold(f.q);
-    companyOptions($("ses-company"), f.company, "Todas las empresas");
+    f.company = companyOptions($("ses-company"), f.company, "Todas las empresas");
     const list = sortSessions(st.sessions.filter((s) => {
       if (f.state === "live" && !LIVE.has(s.state)) return false;
       if (f.state === "ended" && LIVE.has(s.state)) return false;
-      if (f.company !== "" && f.company !== "*" && (s.client_company || "") !== f.company) return false;
+      if (f.company !== "*" && (s.client_company || "") !== f.company) return false;
       if (q && ![s.client_name, s.client_company, s.agent_hostname, s.agent_username, s.note, s.operator_name].some((v) => fold(v).includes(q))) return false;
       return true;
     }), f);
     markSort($("sessions-wrap"), f);
     $("ses-count").textContent = list.length === 1 ? "1 sesión" : list.length + " sesiones";
     const rows = list.map((s) => sessionRow(s));
-    $("sessions-body").replaceChildren(...(rows.length ? rows : [emptyRow(9, "No hay sesiones con este filtro.")]));
+    $("sessions-body").replaceChildren(...(rows.length ? rows : [emptyRow(8, "No hay sesiones con este filtro.")]));
   },
 };
 
@@ -837,7 +915,7 @@ const pageSesiones = {
 
 const pageEmpresas = {
   mount() {
-    setTitle("Empresas", "Cada empresa agrupa sus PCs");
+    setTitle("Empresas", "Cada empresa agrupa sus PCs; una PC está en una sola empresa");
     const f = st.emp;
     const search = el("input", { class: "search", attrs: { type: "search", placeholder: "Buscar empresa" } });
     search.value = f.q;
@@ -848,6 +926,7 @@ const pageEmpresas = {
       { key: "online", label: "En línea", sort: true },
       { key: "sessions", label: "Sesiones", sort: true },
       { key: "live", label: "En curso", sort: true },
+      { key: "act", label: "" },
     ], f, () => pageEmpresas.update());
     wrap.id = "companies-wrap";
     $("page").replaceChildren(el("div", { class: "toolbar" }, search), wrap);
@@ -861,17 +940,21 @@ const pageEmpresas = {
         sessions: pcs.reduce((n, x) => n + x.sessions, 0), live: pcs.reduce((n, x) => n + x.live_sessions, 0) };
     });
     const key = f.sort === "name" ? (r) => fold(r.name || "~") : (r) => r[f.sort];
-    rows.sort((a, b) => f.dir * cmp(key(a), key(b)));
+    rows.sort((a, b) => (a.name === "") - (b.name === "") || f.dir * cmp(key(a), key(b)));
     markSort($("companies-wrap"), f);
-    $("companies-body").replaceChildren(...(rows.length ? rows.map((r) => el("tr", {
-      class: "clickable",
-      on: { click: () => { st.dev.company = r.name; st.dev.status = "active"; location.hash = "#/equipos"; } },
-    },
+    $("companies-body").replaceChildren(...(rows.length ? rows.map((r) => {
+      const k = companyByName(r.name);
+      return el("tr", {
+        class: "clickable",
+        on: { click: () => { st.dev.company = r.name; st.dev.status = "active"; collapsed.delete(r.name); location.hash = "#/equipos"; } },
+      },
       el("td", { class: "name", text: r.name || "Sin empresa" }),
       el("td", { text: String(r.pcs) }),
       el("td", {}, el("span", { class: "dot" + (r.online ? " online" : "") }), String(r.online)),
       el("td", { text: String(r.sessions) }),
-      el("td", { text: r.live ? String(r.live) : "—" }))) : [emptyRow(5, "Todavía no hay empresas.")]));
+      el("td", { text: r.live ? String(r.live) : "—" }),
+      el("td", { class: "actions" }, k ? moreButton(() => companyMenu(k)) : null));
+    }) : [emptyRow(6, "Todavía no hay empresas. Crea la primera con «Nueva empresa».")]));
   },
 };
 
@@ -918,7 +1001,9 @@ const pagePC = {
         actions.append(el("button", { class: "ghost", text: "Actualizar a " + st.latest, icon: "refresh", attrs: { type: "button" }, on: { click: () => updateDevice(d) } }));
       }
     }
-    actions.append(el("button", { class: "ghost", text: "Editar PC y notas", icon: "pencil", attrs: { type: "button", id: "edit-client" }, on: { click: () => openClientDialog(c, false) } }));
+    actions.append(el("button", { class: "ghost", text: "Editar PC y notas", icon: "pencil", attrs: { type: "button", id: "edit-client" }, on: { click: () => openClientDialog(c) } }));
+    actions.append(el("button", { class: "ghost", text: "Mover a otra empresa", icon: "arrows-exchange", attrs: { type: "button", id: "move-client" },
+      on: { click: () => openMoveDialog([c.id], c.name, c.company || "") } }));
     if (d && !d.revoked_at) {
       actions.append(el("button", { class: "ghost", text: "Revocar acceso", icon: "ban", attrs: { type: "button" }, on: { click: () => revokeDevice(d) } }));
     }
@@ -935,7 +1020,7 @@ const pagePC = {
     $("pc-card").replaceChildren(...card);
     markSort($("sessions-wrap"), st.ses);
     const rows = sortSessions(st.sessions, st.ses).map((s) => sessionRow(s, { hidePc: true }));
-    $("sessions-body").replaceChildren(...(rows.length ? rows : [emptyRow(8, "Todavía no hay sesiones con esta PC.")]));
+    $("sessions-body").replaceChildren(...(rows.length ? rows : [emptyRow(7, "Todavía no hay sesiones con esta PC.")]));
   },
 };
 
@@ -1830,11 +1915,6 @@ async function revokeDevice(d) {
   refresh();
 }
 
-function fillCompanies() {
-  const list = companies().filter(Boolean);
-  $("companies").replaceChildren(...list.map((c) => el("option", { attrs: { value: c } })));
-}
-
 async function endSession(id) {
   if (!confirm("¿Terminar la sesión?")) return;
   try { await api("POST", "/api/sessions/" + encodeURIComponent(id) + "/end"); } catch (e) { alert(e.message); }
@@ -1849,10 +1929,9 @@ document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") closeRow
 
 // ---------- Código nuevo ----------
 
-function showNewCode(s, clientId) {
+function showNewCode(s, forWho) {
   st.newCode = { id: s.id, code: s.code, until: new Date(s.code_expires_at) };
-  const client = st.clients.find((c) => c.id === clientId);
-  $("code-client").textContent = client ? client.name : "tu cliente";
+  $("code-client").textContent = forWho;
   $("code-url").textContent = s.public_url.replace(/^https:\/\//, "");
   $("code").textContent = s.code.slice(0, 3) + " " + s.code.slice(3);
   $("code-card").classList.remove("hidden");
@@ -1893,38 +1972,66 @@ $("code-copy").addEventListener("click", async () => {
 });
 
 // ---------- Diálogo: nueva sesión ----------
+// Primero la empresa (con un botón para crearla ahí mismo) y después, si se quiere,
+// una PC que ya tenga. Sin PC, la que se instale con el código queda en esa empresa
+// con su nombre de Windows.
+
+function fillSessionCompany(name) {
+  const sel = $("session-company");
+  sel.replaceChildren(el("option", { text: "— Sin empresa —", attrs: { value: "" } }),
+    ...st.companies.map((c) => el("option", { text: c.name, attrs: { value: String(c.id) } })));
+  const k = companyByName(name);
+  sel.value = k ? String(k.id) : "";
+}
 
 function fillClientSelect(selectedId) {
+  const k = st.companies.find((c) => String(c.id) === $("session-company").value);
+  const name = k ? k.name : "";
   const sel = $("session-client");
-  const opts = [el("option", { text: "— Sin PC —", attrs: { value: "" } })];
-  for (const k of companies()) {
-    const g = el("optgroup", { attrs: { label: k || "Sin empresa" } });
-    for (const c of st.clients.filter((x) => (x.company || "") === k).sort((a, b) => fold(a.name).localeCompare(fold(b.name)))) {
-      g.append(el("option", { text: c.name, attrs: { value: String(c.id) } }));
-    }
-    opts.push(g);
-  }
-  sel.replaceChildren(...opts);
+  sel.replaceChildren(el("option", { text: "— PC nueva (al instalar, con su nombre de Windows) —", attrs: { value: "" } }),
+    ...st.clients.filter((c) => (c.company || "") === name).sort((a, b) => fold(a.name).localeCompare(fold(b.name)))
+      .map((c) => el("option", { text: c.name, attrs: { value: String(c.id) } })));
   sel.value = selectedId ? String(selectedId) : "";
+  if (sel.value !== (selectedId ? String(selectedId) : "")) sel.value = "";
+}
+
+/** opts: {company: nombre (o "" sin empresa), clientId}. */
+function openSessionDialog(opts = {}) {
+  $("session-form").reset();
+  fillSessionCompany(opts.company || "");
+  fillClientSelect(opts.clientId);
+  $("session-error").textContent = "";
+  if (!$("dlg-session").open) $("dlg-session").showModal();
 }
 
 $("new-session").addEventListener("click", () => {
-  const pc = st.page === "pc" ? st.pcId : null;
-  $("session-form").reset();
-  fillClientSelect(pc);
-  $("session-error").textContent = "";
-  $("dlg-session").showModal();
+  if (st.page === "pc") {
+    const c = st.clients.find((x) => x.id === st.pcId);
+    openSessionDialog({ company: c ? c.company || "" : "", clientId: c ? c.id : null });
+  } else {
+    openSessionDialog({ company: st.page === "equipos" && st.dev.company !== "*" ? st.dev.company : "" });
+  }
 });
+
+$("session-company").addEventListener("change", () => fillClientSelect(null));
+
+$("session-new-company").addEventListener("click", () => openCompanyDialog(null, (k) => {
+  fillSessionCompany(k.name);
+  fillClientSelect(null);
+}));
 
 $("session-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target;
   const body = { note: f.note.value.trim() };
   if (f.client.value) body.client_id = Number(f.client.value);
+  else if (f.company.value) body.company_id = Number(f.company.value);
+  const pc = body.client_id ? st.clients.find((c) => c.id === body.client_id) : null;
+  const k = st.companies.find((c) => c.id === body.company_id);
   try {
     const s = await api("POST", "/api/sessions", body);
     $("dlg-session").close();
-    showNewCode(s, body.client_id);
+    showNewCode(s, pc ? pc.name : k ? k.name : "tu cliente");
     // Ir a la PC de la sesión (o a Sesiones) para verla en la lista.
     location.hash = body.client_id ? "#/pc/" + body.client_id : "#/sesiones";
     refresh();
@@ -1933,45 +2040,161 @@ $("session-form").addEventListener("submit", async (ev) => {
   }
 });
 
-$("session-new-client").addEventListener("click", () => openClientDialog(null, true));
+// ---------- Diálogo: empresa (nueva o renombrar) ----------
 
-// ---------- Diálogo: PC ----------
+let editingCompany = null;
+let companyDone = null;
+
+/** company: la empresa a renombrar, o null para crear. onDone(empresa) al guardar. */
+function openCompanyDialog(company, onDone) {
+  editingCompany = company;
+  companyDone = onDone || null;
+  const f = $("company-form");
+  f.reset();
+  $("company-form-title").textContent = company ? "Renombrar empresa" : "Nueva empresa";
+  f.name.value = company ? company.name : "";
+  $("company-error").textContent = "";
+  $("dlg-company").showModal();
+}
+
+$("new-company").addEventListener("click", () => openCompanyDialog(null));
+
+$("company-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const name = ev.target.name.value.trim();
+  try {
+    const k = editingCompany
+      ? await api("PUT", "/api/companies/" + editingCompany.id, { name })
+      : await api("POST", "/api/companies", { name });
+    $("dlg-company").close();
+    if (editingCompany) {
+      const old = editingCompany.name;
+      if (st.dev.company === old) st.dev.company = k.name;
+      if (st.ses.company === old) st.ses.company = k.name;
+      if (collapsed.delete(old)) collapsed.add(k.name);
+    }
+    st.companies = await api("GET", "/api/companies");
+    if (companyDone) companyDone(k);
+    else if (!editingCompany) showMsg(`Empresa «${k.name}» creada. Para sumarle equipos usa «Nueva sesión» o «Asignar equipos».`, "info");
+    refresh();
+  } catch (e) {
+    $("company-error").textContent = e.message;
+  }
+});
+
+async function deleteCompany(k) {
+  const pcs = st.clients.filter((c) => c.company === k.name).length;
+  if (pcs) {
+    showMsg(`«${k.name}» todavía tiene ${pcs === 1 ? "1 PC" : pcs + " PCs"}: muévelas a otra empresa o elimínalas antes de borrarla.`);
+    return;
+  }
+  if (!confirm(`¿Borrar la empresa «${k.name}»? No tiene PCs; su historial de sesiones se conserva.`)) return;
+  try {
+    await api("DELETE", "/api/companies/" + k.id);
+    if (st.dev.company === k.name) st.dev.company = "*";
+    if (st.ses.company === k.name) st.ses.company = "*";
+    showMsg(`Empresa «${k.name}» borrada.`, "info");
+  } catch (e) {
+    showMsg(e.message);
+  }
+  refresh();
+}
+
+// ---------- Diálogo: mover PCs a otra empresa ----------
+
+let movingIds = [];
+
+/** ids: PCs a mover; what: cómo nombrarlas; from: su empresa actual ("" sin empresa, null varias). */
+function openMoveDialog(ids, what, from) {
+  movingIds = ids;
+  $("move-what").textContent = (ids.length === 1 ? "PC: " : "") + what + (from === null ? "" : " · ahora en " + (from || "Sin empresa"));
+  const sel = $("move-company");
+  sel.replaceChildren(el("option", { text: "— Sin empresa —", attrs: { value: "" } }),
+    ...st.companies.map((c) => el("option", { text: c.name, attrs: { value: String(c.id) } })));
+  const k = from ? companyByName(from) : null;
+  sel.value = k ? String(k.id) : "";
+  $("move-error").textContent = "";
+  $("dlg-move").showModal();
+}
+
+$("move-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const v = $("move-company").value;
+  const k = st.companies.find((c) => String(c.id) === v);
+  try {
+    await api("POST", "/api/clients/move", { client_ids: movingIds, company_id: v ? Number(v) : null });
+    $("dlg-move").close();
+    st.dev.sel.clear();
+    showMsg((movingIds.length === 1 ? "PC movida" : movingIds.length + " PCs movidas") + " a " + (k ? "«" + k.name + "»" : "Sin empresa") + ".", "info");
+    refresh();
+  } catch (e) {
+    $("move-error").textContent = e.message;
+  }
+});
+
+// ---------- Diálogo: asignar equipos sin empresa ----------
+
+let assigningTo = null;
+
+function openAssignDialog(k) {
+  assigningTo = k;
+  $("assign-title").textContent = "Asignar equipos a «" + k.name + "»";
+  const free = st.clients.filter((c) => !c.company).sort((a, b) => fold(a.name).localeCompare(fold(b.name)));
+  $("assign-list").replaceChildren(...(free.length ? free.map((c) => {
+    const d = deviceOf(c.id);
+    const [cls, label] = deviceStatus(d);
+    const box = el("input", { attrs: { type: "checkbox", name: "pc", value: String(c.id) } });
+    return el("label", { class: "check assign-item" }, box,
+      el("span", { class: "name", text: c.name }),
+      el("span", { class: "sub" }, el("span", { class: "dot " + cls }), label + (d && d.hostname !== c.name ? " · " + d.hostname : "")));
+  }) : [el("p", { class: "muted", text: "No hay equipos sin empresa." })]));
+  $("assign-submit").disabled = free.length === 0;
+  $("assign-error").textContent = "";
+  $("dlg-assign").showModal();
+}
+
+$("assign-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const ids = [...$("assign-list").querySelectorAll("input:checked")].map((b) => Number(b.value));
+  if (!ids.length) {
+    $("assign-error").textContent = "Elige al menos un equipo.";
+    return;
+  }
+  try {
+    await api("POST", "/api/clients/move", { client_ids: ids, company_id: assigningTo.id });
+    $("dlg-assign").close();
+    showMsg((ids.length === 1 ? "1 equipo asignado" : ids.length + " equipos asignados") + " a «" + assigningTo.name + "».", "info");
+    refresh();
+  } catch (e) {
+    $("assign-error").textContent = e.message;
+  }
+});
+
+// ---------- Diálogo: editar PC ----------
 
 let editingClient = null;
-let clientFromSession = false;
 
-function openClientDialog(client, fromSession) {
+function openClientDialog(client) {
   editingClient = client;
-  clientFromSession = Boolean(fromSession);
   const f = $("client-form");
   f.reset();
-  $("client-form-title").textContent = client ? "Editar PC" : "Nueva PC";
-  const current = st.page === "pc" ? st.clients.find((c) => c.id === st.pcId) : null;
-  f.company.value = client ? client.company || "" : (current ? current.company || "" : "");
-  f.name.value = client ? client.name : "";
-  f.notes.value = client ? client.notes || "" : "";
-  fillCompanies();
+  const sel = $("client-company");
+  sel.replaceChildren(el("option", { text: "— Sin empresa —", attrs: { value: "" } }),
+    ...st.companies.map((c) => el("option", { text: c.name, attrs: { value: c.name } })));
+  sel.value = client.company || "";
+  f.name.value = client.name;
+  f.notes.value = client.notes || "";
   $("client-error").textContent = "";
   $("dlg-client").showModal();
 }
 
-$("new-client").addEventListener("click", () => openClientDialog(null, false));
-
 $("client-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target;
-  const body = { company: f.company.value.trim(), name: f.name.value.trim(), notes: f.notes.value.trim() };
+  const body = { company: f.company.value, name: f.name.value.trim(), notes: f.notes.value.trim() };
   try {
-    const c = editingClient
-      ? await api("PUT", "/api/clients/" + editingClient.id, body)
-      : await api("POST", "/api/clients", body);
+    await api("PUT", "/api/clients/" + editingClient.id, body);
     $("dlg-client").close();
-    st.clients = await api("GET", "/api/clients");
-    if (clientFromSession) {
-      fillClientSelect(c.id);
-    } else if (!editingClient) {
-      location.hash = "#/pc/" + c.id;
-    }
     refresh();
   } catch (e) {
     $("client-error").textContent = e.message;
@@ -2065,13 +2288,14 @@ async function openViewer(id) {
   viewer.ended = false;
   viewer.retry = 0;
   HQFiles.reset(id);
+  renderScreens(null);
   $("view-app").classList.add("hidden");
   $("view-viewer").classList.remove("hidden");
   $("viewer-info").textContent = "";
   setViewerState("waiting");
   try {
     const s = await api("GET", "/api/sessions/" + id);
-    $("viewer-info").textContent = [clientLabel(s), s.agent_hostname, s.agent_username].filter(Boolean).join(" · ");
+    $("viewer-info").textContent = [...new Set([s.client_company, s.client_name, s.agent_hostname, s.agent_username].filter(Boolean))].join(" · ");
     viewer.device = Boolean(s.device_id);
     $("keys-sas").classList.toggle("hidden", !viewer.device);
     $("keys-sas-note").classList.toggle("hidden", viewer.device);
@@ -2118,6 +2342,7 @@ function connect() {
     try { m = JSON.parse(ev.data); } catch { return; }
     if (m.type.startsWith("fs_")) { HQFiles.onMessage(m); return; }
     if (m.type === "clipboard") { clipReceived(m.text); return; }
+    if (m.type === "screens") { renderScreens(m); return; }
     if (m.type === "state") {
       setViewerState(m.state);
       if (canControl()) {
@@ -2186,7 +2411,33 @@ async function drawFrame(blob) {
 const canControl = () => viewer.ws && viewer.ws.readyState === WebSocket.OPEN &&
   (viewer.state === "active" || viewer.state === "consented");
 
-function send(obj) { if (canControl()) viewer.ws.send(JSON.stringify(obj)); }
+// «Controlar mouse y teclado» (como en MeshCentral): desmarcada, el técnico solo mira;
+// su mouse y su teclado no llegan al equipo (tampoco las teclas especiales ni pegar).
+// Se recuerda en este navegador.
+const control = { on: true };
+try { control.on = localStorage.getItem("oc.control") !== "off"; } catch { /* sin almacenamiento */ }
+
+function renderControl() {
+  $("viewer-control").checked = control.on;
+  $("view-viewer").classList.toggle("view-only", !control.on);
+  $("viewer-keys").disabled = !control.on;
+  if (!control.on) $("keys-menu").classList.add("hidden");
+}
+
+$("viewer-control").addEventListener("change", () => {
+  const on = $("viewer-control").checked;
+  if (!on) releaseKeys(); // antes de apagar: que no quede ninguna tecla apretada allá
+  control.on = on;
+  try { localStorage.setItem("oc.control", on ? "on" : "off"); } catch { /* sin almacenamiento */ }
+  renderControl();
+  clipNote(on ? "Controlas el mouse y el teclado del equipo." : "Solo ver: tu mouse y tu teclado no llegan al equipo.");
+  canvas.focus();
+});
+
+function send(obj) {
+  if (obj.type === "input" && !control.on) return;
+  if (canControl()) viewer.ws.send(JSON.stringify(obj));
+}
 
 function norm(ev) {
   const r = canvas.getBoundingClientRect();
@@ -2224,7 +2475,7 @@ canvas.addEventListener("wheel", (ev) => {
 
 const validCode = (c) => /^[A-Za-z0-9]{1,32}$/.test(c);
 canvas.addEventListener("keydown", (ev) => {
-  if (!validCode(ev.code) || !ev.key) return;
+  if (!validCode(ev.code) || !ev.key || !control.on) return;
   if (clip.on && ev.code === "KeyV" && (ev.ctrlKey || ev.metaKey) && !ev.altKey && canControl()) {
     // Sin preventDefault: el navegador dispara «paste» con tu texto, que viaja al
     // equipo antes que la V (ver pasteDone).
@@ -2239,7 +2490,7 @@ canvas.addEventListener("keydown", (ev) => {
   send({ type: "input", kind: "keydown", code: ev.code, key: ev.key.slice(0, 32) });
 });
 canvas.addEventListener("keyup", (ev) => {
-  if (!validCode(ev.code) || !ev.key) return;
+  if (!validCode(ev.code) || !ev.key || !control.on) return;
   if (ev.code === "KeyV" && clip.paste) pasteDone(""); // la V no puede subir antes de bajar
   ev.preventDefault();
   viewer.pressed.delete(ev.code);
@@ -2267,6 +2518,7 @@ function sendCombo(combo) {
 // Ctrl+Alt+Supr no se puede mandar como teclas: lo hace el servicio del equipo.
 $("keys-sas").addEventListener("click", async () => {
   $("keys-menu").classList.add("hidden");
+  if (!control.on) return;
   try {
     await api("POST", "/api/sessions/" + encodeURIComponent(viewer.id) + "/sas");
   } catch (e) {
@@ -2324,6 +2576,30 @@ $("viewer-back").addEventListener("click", () => {
   location.hash = listHash();
 });
 
+// ---------- Varias pantallas (docs/protocolo.md) ----------
+// El equipo manda sus pantallas y cuál muestra (-1 = todas); con más de una aparece
+// el selector. La sesión empieza en la principal.
+
+function renderScreens(m) {
+  const box = $("viewer-screens");
+  if (!m || !Array.isArray(m.screens) || m.screens.length < 2) {
+    box.replaceChildren();
+    box.classList.add("hidden");
+    return;
+  }
+  const pick = (index, label, title) => el("button", {
+    class: m.selected === index ? "on" : "", text: label, title,
+    attrs: { type: "button", "aria-pressed": String(m.selected === index), "data-screen": String(index) },
+    on: { click: () => { send({ type: "select_screen", index }); canvas.focus(); } },
+  });
+  box.replaceChildren(
+    el("span", { class: "screens-ic", title: "Pantallas del equipo" }, icon("device-desktop")),
+    ...m.screens.map((s, i) => pick(i, String(i + 1),
+      `Pantalla ${i + 1}: ${s.width} × ${s.height}${s.primary ? " (principal)" : ""}`)),
+    pick(-1, "Todas", "Todas las pantallas juntas, como el escritorio del equipo"));
+  box.classList.remove("hidden");
+}
+
 // ---------- Portapapeles (docs/protocolo.md) ----------
 // Lo que copias tú se pega en el equipo con Ctrl+V, y lo que copia el usuario del
 // equipo llega a tu portapapeles. Se apaga con el botón del visor (este navegador lo
@@ -2345,6 +2621,7 @@ function renderClipButton() {
   b.title = "Copiar y pegar entre tu equipo y el remoto: " + (clip.on ? "encendido" : "apagado");
 }
 renderClipButton();
+renderControl();
 
 $("viewer-clip").addEventListener("click", () => {
   clip.on = !clip.on;

@@ -3,6 +3,7 @@
 //! Sirve para probar la red del agente Rust contra el servidor real sin Windows.
 //! El portapapeles es un archivo (SOPORTE_CLIPBOARD_FILE): lo que el técnico pega se
 //! escribe ahí y lo que se escribe ahí es «lo que copió el usuario».
+//! SOPORTE_FAKE_SCREENS=N (1-4) simula N pantallas lado a lado (640×360, 480×360…).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -13,17 +14,38 @@ use tokio::sync::mpsc;
 use crate::frame::Frame;
 use crate::logf;
 use crate::protocol::Action;
-use crate::session::{FrameTx, Platform};
+use crate::screens::{Screen, Screens, to_pixel};
+use crate::session::{CaptureEvent, FrameTx, Platform};
 
 pub struct FakePlatform {
     /// Último texto del portapapeles (lo puesto por el técnico no se devuelve).
     clip: Arc<Mutex<String>>,
+    screens: Arc<Mutex<Screens>>,
 }
 
 impl FakePlatform {
     pub fn new() -> Self {
+        let n: i32 = std::env::var("SOPORTE_FAKE_SCREENS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1)
+            .clamp(1, 4);
+        let mut list = Vec::new();
+        let mut x = 0;
+        for i in 0..n {
+            let w = if i % 2 == 0 { 640 } else { 480 };
+            list.push(Screen {
+                x,
+                y: 0,
+                width: w,
+                height: 360,
+                primary: i == 0,
+            });
+            x += w;
+        }
         FakePlatform {
             clip: Arc::new(Mutex::new(String::new())),
+            screens: Arc::new(Mutex::new(Screens::new(list))),
         }
     }
 }
@@ -42,11 +64,29 @@ impl Platform for FakePlatform {
     fn ask_consent(&self) -> bool {
         std::env::var("SOPORTE_DENY").as_deref() != Ok("1")
     }
-    fn start_capture(&self, tx: FrameTx, stop: Arc<AtomicBool>) -> (u32, u32) {
-        let (w, h) = (640u32, 360u32);
+    fn start_capture(
+        &self,
+        tx: FrameTx,
+        stop: Arc<AtomicBool>,
+        events: mpsc::UnboundedSender<CaptureEvent>,
+    ) -> (u32, u32) {
+        let screens = self.screens.clone();
+        let view = |s: &Screens| s.view().unwrap_or_default();
+        let first = view(&screens.lock().unwrap());
         std::thread::spawn(move || {
             let mut n = 0u32;
+            let mut generation = screens.lock().unwrap().generation;
+            let (mut w, mut h) = (first.w as u32, first.h as u32);
             while !stop.load(Ordering::SeqCst) {
+                {
+                    let s = screens.lock().unwrap();
+                    if s.generation != generation {
+                        generation = s.generation;
+                        let v = view(&s);
+                        (w, h) = (v.w as u32, v.h as u32);
+                        let _ = events.send(CaptureEvent::Size(w, h));
+                    }
+                }
                 let mut f = Frame::new(w, h);
                 for y in 0..h {
                     for x in 0..w {
@@ -64,7 +104,13 @@ impl Platform for FakePlatform {
                 std::thread::sleep(Duration::from_millis(200));
             }
         });
-        (w, h)
+        (first.w as u32, first.h as u32)
+    }
+    fn screens(&self) -> Option<Screens> {
+        Some(self.screens.lock().unwrap().clone())
+    }
+    fn select_screen(&self, index: i32) -> bool {
+        self.screens.lock().unwrap().select(index)
     }
     fn inject(&self, a: &Action) {
         match a {
@@ -72,6 +118,11 @@ impl Platform for FakePlatform {
                 "entrada: tecla {code} {}",
                 if *down { "abajo" } else { "arriba" }
             ),
+            Action::MouseMove { x, y } | Action::MouseButton { x, y, .. } => {
+                let view = self.screens.lock().unwrap().view().unwrap_or_default();
+                let (px, py) = to_pixel(*x, *y, view);
+                logf!("entrada: {a:?} → píxel ({px}, {py})");
+            }
             other => logf!("entrada: {other:?}"),
         }
     }
