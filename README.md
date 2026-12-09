@@ -7,10 +7,13 @@ cuentas en la nube de nadie: los datos, las claves y las sesiones quedan en tu m
   le das, baja el programa y acepta el aviso de Windows. Queda instalado como servicio
   (acceso desatendido), con un ícono junto al reloj mientras estás conectado y
   desinstalación libre desde Aplicaciones.
-- **Consola del técnico** (`consola.<tu dominio>`): PCs agrupadas por empresa, en línea o
-  no; **Conectar** cuando quieras (también en la pantalla de inicio de sesión, de bloqueo
-  y en los avisos de UAC, con Ctrl+Alt+Supr), transferencia de archivos, sesiones y
+- **Consola del técnico** (`consola.<tu dominio>`): PCs agrupadas por empresa (cada PC en
+  una sola; se pueden mover), en línea o no; **Conectar** cuando quieras (también en la
+  pantalla de inicio de sesión, de bloqueo y en los avisos de UAC, con Ctrl+Alt+Supr), transferencia de archivos, sesiones y
   auditoría. Usuarios con rol de administrador o técnico, contraseña + TOTP o passkeys.
+- **Durante la sesión**: portapapeles de texto en ambos sentidos (se apaga con un botón),
+  modo «solo ver» (desmarcando «Controlar mouse y teclado») y, si la PC tiene varias
+  pantallas, elegir cuál ver o verlas todas juntas.
 - **Tu marca**: nombre, logo, colores y textos de la página de ayuda y del programa que
   instala el cliente.
 - **Avisos** por webhook (Slack, Teams, Discord o JSON): ingresos nuevos, PCs inscritas o
@@ -35,6 +38,8 @@ correrlo **actualiza** sin perder la configuración.
 
 Guía completa (modos, cambio de dominio, respaldos, recuperar una cuenta):
 **[docs/instalacion.md](docs/instalacion.md)**.
+
+Qué trae cada versión: **[CHANGELOG.md](CHANGELOG.md)**.
 
 ## Seguridad
 

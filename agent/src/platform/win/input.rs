@@ -5,19 +5,21 @@
 
 use std::collections::HashSet;
 use std::sync::mpsc::{Sender, channel};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
 use crate::convert::{to_absolute, wheel_delta};
 use crate::keymap::scancode;
 use crate::protocol::Action;
+use crate::screens::{Screens, to_pixel, to_virtual_abs};
 
-#[derive(Default)]
 pub struct Injector {
     /// Teclas (scan code, extendida) y botones apretados, para soltarlos al final.
     keys: Mutex<HashSet<(u16, bool)>>,
     buttons: Mutex<[bool; 3]>,
+    /// Qué pantalla está viendo el técnico (las coordenadas son sobre esa).
+    screens: Arc<Mutex<Screens>>,
 }
 
 fn mouse(flags: MOUSE_EVENT_FLAGS, dx: i32, dy: i32, data: i32) -> INPUT {
@@ -86,16 +88,45 @@ const BUTTON_FLAGS: [(MOUSE_EVENT_FLAGS, MOUSE_EVENT_FLAGS); 3] = [
 ];
 
 impl Injector {
+    pub fn new(screens: Arc<Mutex<Screens>>) -> Self {
+        Injector {
+            keys: Mutex::default(),
+            buttons: Mutex::default(),
+            screens,
+        }
+    }
+
+    /// Movimiento absoluto al punto (0..1) de lo que ve el técnico. Con la lista de
+    /// pantallas, sobre todo el escritorio virtual; sin ella, sobre la principal.
+    fn move_to(&self, x: f64, y: f64) -> INPUT {
+        let s = self.screens.lock().unwrap();
+        if let (Some(view), Some(desk)) = (s.view(), s.desktop()) {
+            let (px, py) = to_pixel(x, y, view);
+            let (ax, ay) = to_virtual_abs(px, py, desk);
+            return mouse(
+                MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+                ax,
+                ay,
+                0,
+            );
+        }
+        mouse(
+            MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE,
+            to_absolute(x),
+            to_absolute(y),
+            0,
+        )
+    }
+
     pub fn inject(&self, a: &Action) {
-        let abs = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE;
         match a {
-            Action::MouseMove { x, y } => send(&[mouse(abs, to_absolute(*x), to_absolute(*y), 0)]),
+            Action::MouseMove { x, y } => send(&[self.move_to(*x, *y)]),
             Action::MouseButton { x, y, button, down } => {
                 let b = (*button as usize).min(2);
                 let (d, u) = BUTTON_FLAGS[b];
                 self.buttons.lock().unwrap()[b] = *down;
                 send(&[
-                    mouse(abs, to_absolute(*x), to_absolute(*y), 0),
+                    self.move_to(*x, *y),
                     mouse(if *down { d } else { u }, 0, 0, 0),
                 ]);
             }

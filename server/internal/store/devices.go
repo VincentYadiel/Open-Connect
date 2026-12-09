@@ -62,10 +62,17 @@ func (s *Store) CreateEnrollment(ctx context.Context, tokenHash []byte, clientID
 // CreateCompanyEnrollment guarda un token de inscripción (como hash) para una empresa
 // (vacía = sin empresa): el equipo se inscribe en la PC con su propio nombre.
 // sessionID (opcional) es la sesión con código que viaja en el mismo programa.
+// La empresa se crea si no existe.
 func (s *Store) CreateCompanyEnrollment(ctx context.Context, tokenHash []byte, company, sessionID string, operatorID int64, now, expires time.Time) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO enrollment_tokens (token_hash, company, by_hostname, created_by, created_at, expires_at, session_id)
-		VALUES ($1,nullif($2,''),true,$3,$4,$5,nullif($6,'')::uuid)`, tokenHash, company, operatorID, now, expires, sessionID)
-	return err
+	return s.inTx(ctx, func(tx pgx.Tx) error {
+		company, err := ensureCompany(ctx, tx, company, &operatorID, now)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO enrollment_tokens (token_hash, company, by_hostname, created_by, created_at, expires_at, session_id)
+			VALUES ($1,nullif($2,''),true,$3,$4,$5,nullif($6,'')::uuid)`, tokenHash, company, operatorID, now, expires, sessionID)
+		return err
+	})
 }
 
 // TakeHandoffSession entrega al servicio del equipo la sesión con código que vino en
@@ -180,10 +187,11 @@ func (s *Store) Enroll(ctx context.Context, in EnrollInput, now time.Time) (*Dev
 			return err
 		}
 		// La sesión con código del mismo programa pasa a ser de este equipo: la
-		// atenderá el servicio en cuanto se conecte (ver TakeHandoffSession).
+		// atenderá el servicio en cuanto se conecte (ver TakeHandoffSession). Si se
+		// creó sin PC (solo con la empresa), queda en el historial de la PC nueva.
 		if sessionID != nil {
-			if _, err := tx.Exec(ctx, `UPDATE support_sessions SET device_id=$2
-				WHERE id=$1 AND state='redeemed' AND device_id IS NULL AND code_hmac IS NOT NULL`, *sessionID, id); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE support_sessions SET device_id=$2, client_id=coalesce(client_id, $3)
+				WHERE id=$1 AND state='redeemed' AND device_id IS NULL AND code_hmac IS NOT NULL`, *sessionID, id, *clientID); err != nil {
 				return err
 			}
 		}

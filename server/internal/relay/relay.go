@@ -630,6 +630,17 @@ func (r *Relay) readAgent(h *hub, p *peer) error {
 		if len(data) > r.cfg.MaxControlBytes {
 			return &readErr{ReasonProtocol, errors.New("mensaje de control demasiado grande")}
 		}
+		if mtype == "screens" {
+			m, err := decodeScreens(data)
+			if err != nil {
+				return &readErr{ReasonProtocol, err}
+			}
+			if !allowed {
+				return &readErr{ReasonProtocol, errors.New("pantallas antes del consentimiento")}
+			}
+			h.sendTo(console, m) // se re-serializa: solo viajan campos validados
+			continue
+		}
 		var m agentMsg
 		if err := strictUnmarshal(data, &m); err != nil {
 			return &readErr{ReasonProtocol, err}
@@ -758,6 +769,20 @@ func (r *Relay) readConsole(h *hub, p *peer) error {
 		if len(data) > r.cfg.MaxControlBytes {
 			p.conn.Close(websocket.StatusMessageTooBig, "mensaje demasiado grande")
 			return errors.New("mensaje de control demasiado grande")
+		}
+		if peekType(data) == "select_screen" {
+			m, err := decodeSelectScreen(data)
+			if err != nil {
+				p.conn.Close(websocket.StatusPolicyViolation, "mensaje inválido")
+				return err
+			}
+			if allowed {
+				h.mu.Lock()
+				agent := h.agent
+				h.mu.Unlock()
+				h.sendTo(agent, m)
+			}
+			continue
 		}
 		if mtype := peekType(data); strings.HasPrefix(mtype, "fs_") {
 			msg, err := decodeConsoleFS(mtype, data)

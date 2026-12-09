@@ -19,14 +19,37 @@ use crate::transfers::{self, Transfers};
 /// Último cuadro JPEG disponible (gana el último: el canal `watch` guarda uno solo).
 pub type FrameTx = watch::Sender<Arc<Vec<u8>>>;
 
+/// Avisos de la captura a la sesión.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CaptureEvent {
+    /// Cambió el tamaño de lo que se muestra (otra pantalla, otra resolución).
+    Size(u32, u32),
+    /// Cambió la lista de pantallas (se enchufó o desenchufó un monitor).
+    Screens,
+}
+
 /// Lo que depende del sistema operativo.
 pub trait Platform: Send + Sync + 'static {
     fn hostname(&self) -> String;
     fn username(&self) -> String;
     /// Muestra la ventana de permiso y bloquea hasta que el usuario elija.
     fn ask_consent(&self) -> bool;
-    /// Arranca la captura en su propio hilo y devuelve el tamaño de la pantalla.
-    fn start_capture(&self, tx: FrameTx, stop: Arc<AtomicBool>) -> (u32, u32);
+    /// Arranca la captura en su propio hilo y devuelve el tamaño de lo que muestra
+    /// (la pantalla principal). Los cambios llegan por `events`.
+    fn start_capture(
+        &self,
+        tx: FrameTx,
+        stop: Arc<AtomicBool>,
+        events: mpsc::UnboundedSender<CaptureEvent>,
+    ) -> (u32, u32);
+    /// Pantallas del equipo y cuál se muestra (después de `start_capture`).
+    fn screens(&self) -> Option<crate::screens::Screens> {
+        None
+    }
+    /// Elige qué pantalla mostrar (-1 = todas). False si no existe.
+    fn select_screen(&self, _index: i32) -> bool {
+        false
+    }
     fn inject(&self, action: &Action);
     /// Suelta teclas y botones que hayan quedado apretados.
     fn release_all(&self);
@@ -173,6 +196,7 @@ pub async fn run_ws<P: Platform>(
     // Portapapeles: lo que copia el usuario solo sale si la consola lo pidió
     // (clipboard_sync) y sigue conectada.
     let (clip_tx, mut clip_rx) = mpsc::unbounded_channel::<String>();
+    let (cap_tx, mut cap_rx) = mpsc::unbounded_channel::<CaptureEvent>();
     let mut clip_on = false;
     let mut console_here = false;
 
@@ -219,6 +243,11 @@ pub async fn run_ws<P: Platform>(
                             let name = operator.map(|o| crate::protocol::clean_name(&o)).filter(|o| !o.is_empty());
                             platform.set_console(c, name);
                             console_here = c;
+                            if c && consented
+                                && let Some(m) = screens_msg(&*platform)
+                                && sink.send(Message::text(m)).await.is_err() {
+                                break Outcome::Disconnected;
+                            }
                             if !c {
                                 files.pause_all();
                                 // Una consola nueva tiene que volver a pedirlo.
@@ -241,6 +270,19 @@ pub async fn run_ws<P: Platform>(
                             platform.clipboard_set(&text);
                         }
                     }
+                    ServerMsg::SelectScreen { index } => {
+                        if consented {
+                            if platform.select_screen(index) {
+                                logf!("pantalla: {}", if index < 0 { "todas".to_string() } else { (index + 1).to_string() });
+                                if let Some(m) = screens_msg(&*platform)
+                                    && sink.send(Message::text(m)).await.is_err() {
+                                    break Outcome::Disconnected;
+                                }
+                            } else {
+                                logf!("pantalla {index} no existe: ignorado");
+                            }
+                        }
+                    }
                     ServerMsg::ClipboardSync { enabled } => {
                         logf!("portapapeles: sincronización {}", if enabled { "encendida" } else { "apagada" });
                         clip_on = enabled;
@@ -261,16 +303,29 @@ pub async fn run_ws<P: Platform>(
                 if sink.send(Message::text(msg)).await.is_err() { break Outcome::Disconnected; }
                 if granted {
                     consented = true;
-                    let (w, h) = platform.start_capture(frame_tx.clone(), stop.clone());
+                    let (w, h) = platform.start_capture(frame_tx.clone(), stop.clone(), cap_tx.clone());
                     platform.clipboard_watch(clip_tx.clone(), stop.clone());
                     let scr = AgentMsg::Screen { width: w, height: h }.to_json();
                     if sink.send(Message::text(scr)).await.is_err() { break Outcome::Disconnected; }
+                    if let Some(m) = screens_msg(&*platform)
+                        && sink.send(Message::text(m)).await.is_err() {
+                        break Outcome::Disconnected;
+                    }
                     match &mode {
                         Mode::Attended => platform.show_bar(cut_tx.clone()),
                         Mode::Unattended { operator } => platform.show_indicator(operator.clone()),
                     }
                 }
                 // Si se rechaza, el servidor termina la sesión y llega `ended`.
+            }
+            Some(ev) = cap_rx.recv() => {
+                let m = match ev {
+                    CaptureEvent::Size(width, height) => Some(AgentMsg::Screen { width, height }.to_json()),
+                    CaptureEvent::Screens => screens_msg(&*platform),
+                };
+                if consented && let Some(m) = m && sink.send(Message::text(m)).await.is_err() {
+                    break Outcome::Disconnected;
+                }
             }
             Some(text) = clip_rx.recv() => {
                 if !(consented && clip_on && console_here) {
@@ -321,6 +376,21 @@ pub async fn run_ws<P: Platform>(
     let _ = tokio::time::timeout(Duration::from_secs(2), sink.close()).await;
     logf!("fin: {outcome:?}");
     Ok(outcome)
+}
+
+/// Lista de pantallas para la consola (solo si hay alguna).
+fn screens_msg<P: Platform>(platform: &P) -> Option<String> {
+    let s = platform.screens()?;
+    if s.list.is_empty() {
+        return None;
+    }
+    Some(
+        AgentMsg::Screens {
+            screens: &s.list,
+            selected: s.selected,
+        }
+        .to_json(),
+    )
 }
 
 /// Texto para el usuario según cómo terminó.

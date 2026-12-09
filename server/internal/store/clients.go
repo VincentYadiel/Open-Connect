@@ -38,32 +38,50 @@ func scanClient(row pgx.Row) (*Client, error) {
 	return &c, err
 }
 
-// CreateClient crea un cliente. company y notes pueden ir vacíos.
+// CreateClient crea un cliente. company y notes pueden ir vacíos; la empresa se
+// crea si no existe (y se usa como está escrita si ya existe con otras mayúsculas).
 func (s *Store) CreateClient(ctx context.Context, company, name, notes string, operatorID int64, now time.Time) (*Client, error) {
 	var id int64
-	err := s.pool.QueryRow(ctx, `INSERT INTO clients (company, name, notes, created_by, created_at)
-		VALUES (nullif($1,''), $2, nullif($3,''), $4, $5) RETURNING id`, company, name, notes, operatorID, now).Scan(&id)
-	if isUniqueViolation(err) {
-		return nil, ErrDuplicateClient
-	}
+	err := s.inTx(ctx, func(tx pgx.Tx) error {
+		company, err := ensureCompany(ctx, tx, company, &operatorID, now)
+		if err != nil {
+			return err
+		}
+		err = tx.QueryRow(ctx, `INSERT INTO clients (company, name, notes, created_by, created_at)
+			VALUES (nullif($1,''), $2, nullif($3,''), $4, $5) RETURNING id`, company, name, notes, operatorID, now).Scan(&id)
+		if isUniqueViolation(err) {
+			return ErrDuplicateClient
+		}
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
 	return s.Client(ctx, id)
 }
 
-// UpdateClient cambia empresa, nombre y notas.
+// UpdateClient cambia empresa, nombre y notas (la empresa se crea si no existe).
 func (s *Store) UpdateClient(ctx context.Context, id int64, company, name, notes string) (*Client, error) {
-	tag, err := s.pool.Exec(ctx, `UPDATE clients SET company=nullif($2,''), name=$3, notes=nullif($4,'')
-		WHERE id=$1 AND deleted_at IS NULL`, id, company, name, notes)
-	if isUniqueViolation(err) {
-		return nil, ErrDuplicateClient
-	}
+	err := s.inTx(ctx, func(tx pgx.Tx) error {
+		company, err := ensureCompany(ctx, tx, company, nil, time.Now())
+		if err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE clients SET company=nullif($2,''), name=$3, notes=nullif($4,'')
+			WHERE id=$1 AND deleted_at IS NULL`, id, company, name, notes)
+		if isUniqueViolation(err) {
+			return ErrDuplicateClient
+		}
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
-	}
-	if tag.RowsAffected() == 0 {
-		return nil, ErrNotFound
 	}
 	return s.Client(ctx, id)
 }

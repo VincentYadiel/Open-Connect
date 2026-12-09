@@ -175,8 +175,9 @@ type createdSession struct {
 }
 
 type createSessionReq struct {
-	ClientID *int64 `json:"client_id"`
-	Note     string `json:"note"`
+	ClientID  *int64 `json:"client_id"`
+	CompanyID *int64 `json:"company_id"` // sin PC: la PC que se instale queda en esta empresa
+	Note      string `json:"note"`
 }
 
 func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
@@ -193,12 +194,12 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "la nota admite hasta 200 caracteres")
 		return
 	}
-	nc, err := s.svc.CreateCode(r.Context(), operatorFrom(r), s.clientIP(r), app.CodeOptions{ClientID: req.ClientID, Note: req.Note})
+	nc, err := s.svc.CreateCode(r.Context(), operatorFrom(r), s.clientIP(r), app.CodeOptions{ClientID: req.ClientID, CompanyID: req.CompanyID, Note: req.Note})
 	if errors.Is(err, app.ErrTooManyCodes) {
 		writeErr(w, http.StatusTooManyRequests, err.Error())
 		return
 	}
-	if errors.Is(err, app.ErrUnknownClient) {
+	if errors.Is(err, app.ErrUnknownClient) || errors.Is(err, app.ErrUnknownCompany) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}

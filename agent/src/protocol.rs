@@ -34,6 +34,11 @@ pub enum ServerMsg {
     ClipboardSync {
         enabled: bool,
     },
+    /// Qué pantalla mostrar (-1 = todas).
+    #[serde(rename = "select_screen")]
+    SelectScreen {
+        index: i32,
+    },
     // Archivos (docs/protocolo.md). El servidor ya validó el esquema.
     #[serde(rename = "fs_list")]
     FsList {
@@ -185,6 +190,11 @@ pub enum AgentMsg<'a> {
     Clipboard {
         text: &'a str,
     },
+    /// Pantallas del equipo y cuál se muestra (-1 = todas).
+    Screens {
+        screens: &'a [crate::screens::Screen],
+        selected: i32,
+    },
 }
 
 impl AgentMsg<'_> {
@@ -205,6 +215,27 @@ pub fn clipboard_msg(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn screens_messages() {
+        let m: ServerMsg = serde_json::from_str(r#"{"type":"select_screen","index":-1}"#).unwrap();
+        assert_eq!(m, ServerMsg::SelectScreen { index: -1 });
+        let list = [crate::screens::Screen {
+            x: -1280,
+            y: 0,
+            width: 1280,
+            height: 1024,
+            primary: false,
+        }];
+        assert_eq!(
+            AgentMsg::Screens {
+                screens: &list,
+                selected: 0
+            }
+            .to_json(),
+            r#"{"type":"screens","screens":[{"x":-1280,"y":0,"width":1280,"height":1024,"primary":false}],"selected":0}"#
+        );
+    }
 
     #[test]
     fn clipboard_messages() {
