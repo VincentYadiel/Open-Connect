@@ -210,13 +210,56 @@ sigue sirviendo).
 
 ## Actualizar el servidor
 
+Se actualiza por el mismo camino por el que se instaló. Ninguno toca la configuración ni
+los secretos, y las migraciones de la base corren solas al arrancar.
+
+**1. Respaldo de la base** (las migraciones no se deshacen solas). Con Docker, desde la
+carpeta del compose (`/opt/open-connect/docker` si se instaló en una línea):
+
 ```bash
-git pull
-cd deploy && docker compose up -d --build
+cd /opt/open-connect/docker
+docker compose exec -T postgres pg_dump -U soporte soporte > /root/respaldo-$(date +%F).sql
+tail -3 /root/respaldo-*.sql    # debe terminar con «dump complete» (y \unrestrict)
 ```
 
-Las migraciones de la base de datos corren solas al arrancar. La imagen trae el agente
-de esa versión: después, actualiza las PCs desde la consola.
+Sin Docker: `sudo -u postgres pg_dump open_connect > /root/respaldo-$(date +%F).sql`.
+
+**2. Actualizar**, según cómo se instaló:
+
+- **En una línea**: vuelve a correr el instalador. Si encuentra una instalación, no
+  pregunta nada: cambia la imagen (`OC_IMAGE` en `.env`), la baja y reinicia.
+
+  ```bash
+  curl -fsSL https://github.com/VincentYadiel/open-connect/releases/latest/download/install.sh | sudo bash -s -- docker
+  ```
+
+  Para una versión concreta, cambia `latest/download` por `download/v0.13.1`.
+- **Desde el código**: `git pull` y `cd deploy && docker compose up -d --build`.
+- **Sin Docker**: descomprime el paquete nuevo y corre `sudo ./install.sh` (ver
+  [Sin Docker](#sin-docker)).
+
+Al reiniciar se cortan las sesiones abiertas; las PCs se reconectan solas.
+
+**3. Comprobar**:
+
+```bash
+docker compose ps    # el servidor con la imagen nueva y «healthy»
+docker compose exec -T postgres psql -U soporte -d soporte -Atc "select max(version_id) from goose_db_version"
+```
+
+Sin Docker: `systemctl status open-connect` y `journalctl -u open-connect`.
+
+**4. Actualizar las PCs**: la imagen trae el agente de su versión. Recarga la consola y
+usa **Equipos › Actualizar** en cada PC.
+
+**Volver atrás**: pon la versión anterior en `OC_IMAGE` (en `.env`) y restaura el respaldo:
+
+```bash
+docker compose stop server
+docker compose exec -T postgres psql -U soporte -d postgres -c "DROP DATABASE soporte" -c "CREATE DATABASE soporte OWNER soporte"
+docker compose exec -T postgres psql -U soporte -d soporte < /root/respaldo-AAAA-MM-DD.sql
+docker compose up -d
+```
 
 ## Sin Docker
 
@@ -254,4 +297,5 @@ y el agente y reinicia (las migraciones corren solas). `OC_RECONFIGURE=1` vuelve
 ## Respaldos
 
 - La carpeta de datos (sobre todo `secrets/`).
-- La base de datos: `docker compose exec -T postgres pg_dump -U soporte soporte > respaldo.sql`.
+- La base de datos: `docker compose exec -T postgres pg_dump -U soporte soporte > respaldo.sql`, desde la carpeta
+  del compose (`/opt/open-connect/docker` si se instaló en una línea).
