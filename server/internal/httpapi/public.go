@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"fmt"
+	"html/template"
 	"io"
 	"mime"
 	"net/http"
@@ -30,7 +31,7 @@ func (s *Server) handleRedeem(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "origen no permitido")
 		return
 	}
-	var code string
+	var code, platform string
 	switch {
 	case isForm:
 		r.Body = http.MaxBytesReader(w, r.Body, 1024)
@@ -38,16 +39,21 @@ func (s *Server) handleRedeem(w http.ResponseWriter, r *http.Request) {
 			s.redeemFail(w, r, true, http.StatusBadRequest, "invalid")
 			return
 		}
-		code = r.PostForm.Get("code")
+		code, platform = r.PostForm.Get("code"), r.PostForm.Get("platform")
 	default:
 		var req struct {
-			Code string `json:"code"`
+			Code     string `json:"code"`
+			Platform string `json:"platform,omitempty"`
 		}
 		if err := readJSON(w, r, &req); err != nil {
 			writeErr(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		code = req.Code
+		code, platform = req.Code, req.Platform
+	}
+	if platform == "android" {
+		s.redeemAndroid(w, r, isForm, code)
+		return
 	}
 
 	// Se abre el .exe antes de canjear: si falta, el código no se gasta.
@@ -96,6 +102,86 @@ func (s *Server) handleRedeem(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(ov)
 }
 
+// AndroidPackage es el paquete de la app de Android (ver android/).
+const AndroidPackage = "net.openconnect.soporte"
+
+// redeemAndroid canjea el código para la app: sin .exe ni inscripción. Desde la página
+// responde con el botón que abre la app (el servidor y el ticket van en el enlace de
+// la app, no en la dirección de la página); por JSON, con el ticket.
+func (s *Server) redeemAndroid(w http.ResponseWriter, r *http.Request, isForm bool, code string) {
+	fail := func(status int, reason string) {
+		if isForm {
+			s.androidPage(w, r, publicErrors[reason], "")
+			return
+		}
+		s.redeemFail(w, r, false, status, reason)
+	}
+	res, err := s.svc.RedeemForApp(r.Context(), code, s.clientIP(r))
+	switch {
+	case errors.Is(err, app.ErrRateLimited):
+		w.Header().Set("Retry-After", "900")
+		fail(http.StatusTooManyRequests, "limit")
+		return
+	case errors.Is(err, app.ErrInvalidCode):
+		fail(http.StatusNotFound, "invalid")
+		return
+	case err != nil:
+		s.internalError(w, "canje", err)
+		return
+	}
+	server := s.cfg.PublicOrigin()
+	if !isForm {
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, http.StatusOK, map[string]string{"server": server, "ticket": res.Ticket})
+		return
+	}
+	brand := s.svc.Brand(r.Context()).ProductName()
+	s.androidPage(w, r, "", template.URL(androidIntent(server, res.Ticket, brand)))
+}
+
+// androidIntent arma el enlace que abre la app con el servidor, el ticket y la marca.
+// Si la app no está instalada, el navegador baja el APK.
+func androidIntent(server, ticket, brand string) string {
+	enc := func(v string) string {
+		var b strings.Builder
+		for _, c := range []byte(v) {
+			if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.' || c == '~' {
+				b.WriteByte(c)
+			} else {
+				fmt.Fprintf(&b, "%%%02X", c)
+			}
+		}
+		return b.String()
+	}
+	return "intent://connect#Intent;scheme=openconnect;package=" + AndroidPackage +
+		";S.server=" + enc(server) + ";S.ticket=" + enc(ticket) + ";S.brand=" + enc(brand) +
+		";S.browser_fallback_url=" + enc(server+"/android/app.apk") + ";end"
+}
+
+// handleAndroidAPK entrega la app de Android con la marca de este servidor, firmada con
+// su clave (se arma a partir de OpenConnect.apk, junto al agente).
+func (s *Server) handleAndroidAPK(w http.ResponseWriter, r *http.Request) {
+	rd, at, err := s.svc.AndroidAppReader(r.Context())
+	if errors.Is(err, app.ErrNoAndroidApp) {
+		http.Error(w, "La app de Android no está disponible en este servidor.", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		s.internalError(w, "app de Android", err)
+		return
+	}
+	name := safeFilename(strings.ReplaceAll(s.svc.Brand(r.Context()).ProductName(), " ", "-"))
+	if name == "agente.exe" {
+		name = "OpenConnect"
+	}
+	h := w.Header()
+	h.Set("Content-Type", "application/vnd.android.package-archive")
+	h.Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.apk"`, name))
+	// Ni el navegador ni Cloudflare la guardan: cambia con la marca y la versión.
+	h.Set("Cache-Control", "no-store")
+	http.ServeContent(w, r, "", at, rd)
+}
+
 // redeemFail responde según el origen: el navegador vuelve a la página con un aviso;
 // la API devuelve JSON.
 func (s *Server) redeemFail(w http.ResponseWriter, r *http.Request, isForm bool, status int, reason string) {
@@ -128,6 +214,7 @@ type handshakeReq struct {
 	Ticket   string `json:"ticket"`
 	Hostname string `json:"hostname"`
 	Username string `json:"username"`
+	Platform string `json:"platform,omitempty"` // "" (Windows) o "android"
 }
 
 type handshakeResp struct {
@@ -143,7 +230,7 @@ func (s *Server) handleHandshake(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	hs, err := s.svc.AgentHandshake(r.Context(), req.Ticket, req.Hostname, req.Username, s.clientIP(r))
+	hs, err := s.svc.PlatformHandshake(r.Context(), req.Ticket, req.Hostname, req.Username, req.Platform, s.clientIP(r))
 	switch {
 	case errors.Is(err, app.ErrRateLimited):
 		writeErr(w, http.StatusTooManyRequests, "demasiados intentos")

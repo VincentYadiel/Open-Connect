@@ -28,7 +28,7 @@ ICONS=(
   device-desktop-plus device-desktop-off user-edit user-off user-check history
   arrows-transfer-down eye-off minimize clipboard clipboard-off clipboard-check
   # Empresas
-  building-plus chevron-right arrows-exchange
+  building-plus chevron-right arrows-exchange terminal-2 database
 )
 
 tmp="$(mktemp -d)"

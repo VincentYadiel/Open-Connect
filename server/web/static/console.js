@@ -23,34 +23,34 @@ function el(tag, props = {}, ...kids) {
 }
 
 const STATE_LABELS = {
-  waiting: "esperando al cliente",
-  pending: "esperando código",
-  redeemed: "programa descargado",
-  agent_connected: "esperando permiso",
-  consented: "permiso dado",
-  active: "activa",
-  ended: "terminada",
-  expired: "vencida",
+  waiting: t("esperando al cliente"),
+  pending: t("esperando código"),
+  redeemed: t("programa descargado"),
+  agent_connected: t("esperando permiso"),
+  consented: t("permiso dado"),
+  active: t("activa"),
+  ended: t("terminada"),
+  expired: t("vencida"),
 };
 const stateLabel = (s) => STATE_LABELS[s] || s;
 const LIVE = new Set(["pending", "redeemed", "agent_connected", "consented", "active"]);
 const CONNECTED = new Set(["agent_connected", "consented", "active"]);
 
 const EVENT_LABELS = {
-  code_created: "Código creado",
-  code_redeemed: "El cliente descargó el programa",
-  agent_handshake: "El programa se identificó",
-  agent_connected: "El programa se conectó",
-  consent_granted: "El cliente dio permiso",
-  consent_denied: "El cliente rechazó el permiso",
-  console_connected: "Visor abierto",
-  console_disconnected: "Visor cerrado",
-  session_active: "Sesión activa",
-  session_ended: "Sesión terminada",
-  device_connect: "El técnico pidió conectar al equipo",
+  code_created: t("Código creado"),
+  code_redeemed: t("El cliente descargó el programa"),
+  agent_handshake: t("El programa se identificó"),
+  agent_connected: t("El programa se conectó"),
+  consent_granted: t("El cliente dio permiso"),
+  consent_denied: t("El cliente rechazó el permiso"),
+  console_connected: t("Visor abierto"),
+  console_disconnected: t("Visor cerrado"),
+  session_active: t("Sesión activa"),
+  session_ended: t("Sesión terminada"),
+  device_connect: t("El técnico pidió conectar al equipo"),
   device_sas: "Ctrl+Alt+Supr",
-  clipboard_to_device: "El técnico pegó texto en el equipo",
-  clipboard_from_device: "Texto copiado en el equipo (le llegó al técnico)",
+  clipboard_to_device: t("El técnico pegó texto en el equipo"),
+  clipboard_from_device: t("Texto copiado en el equipo (le llegó al técnico)"),
 };
 
 const EVENT_ICONS = {
@@ -71,21 +71,21 @@ const EVENT_ICONS = {
 };
 
 const END_REASONS = {
-  operator: "la terminó el técnico",
-  agent_ended: "la cortó el cliente",
-  agent_disconnected: "se desconectó el equipo",
-  consent_denied: "el cliente rechazó el permiso",
-  code_expired: "el código venció",
-  agent_never_connected: "el programa nunca se conectó",
-  server_restart: "se reinició el servidor",
-  server_shutdown: "se reinició el servidor",
-  timeout: "el equipo dejó de responder",
-  slow_peer: "conexión demasiado lenta",
-  protocol_error: "error de protocolo",
-  device_offline: "el equipo no estaba en línea",
-  device_no_user: "nadie tenía la sesión de Windows iniciada",
-  device_launch_failed: "el equipo no pudo abrir la sesión",
-  device_uninstalled: "se desinstaló " + document.body.dataset.brand + " del equipo",
+  operator: t("la terminó el técnico"),
+  agent_ended: t("la cortó el cliente"),
+  agent_disconnected: t("se desconectó el equipo"),
+  consent_denied: t("el cliente rechazó el permiso"),
+  code_expired: t("el código venció"),
+  agent_never_connected: t("el programa nunca se conectó"),
+  server_restart: t("se reinició el servidor"),
+  server_shutdown: t("se reinició el servidor"),
+  timeout: t("el equipo dejó de responder"),
+  slow_peer: t("conexión demasiado lenta"),
+  protocol_error: t("error de protocolo"),
+  device_offline: t("el equipo no estaba en línea"),
+  device_no_user: t("nadie tenía la sesión de Windows iniciada"),
+  device_launch_failed: t("el equipo no pudo abrir la sesión"),
+  device_uninstalled: t("se desinstaló ") + document.body.dataset.brand + t(" del equipo"),
 };
 
 // ---------- Estado ----------
@@ -108,6 +108,7 @@ const st = {
   ses: { q: "", company: "*", state: "all", sort: "created", dir: -1 },
   emp: { q: "", sort: "name", dir: 1 },
   usr: { q: "", sort: "name", dir: 1 },
+  pcTab: "sesiones", // pestaña de la página de una PC: sesiones | procesos | servicios | terminal
 };
 let pollTimer = null;
 let countdownTimer = null;
@@ -127,9 +128,13 @@ async function api(method, path, body) {
   }
   if (res.status === 401 && !path.startsWith("/api/auth/") && !path.startsWith("/api/setup")) {
     showLogin();
-    throw new Error("Tu sesión venció. Vuelve a entrar.");
+    throw new Error(t("Tu sesión venció. Vuelve a entrar."));
   }
-  if (!res.ok) throw new Error((data && data.error) || ("error " + res.status));
+  if (!res.ok) {
+    const err = new Error(tServer(data && data.error) || ("error " + res.status));
+    err.data = data; // p. ej. la huella SFTP de los respaldos
+    throw err;
+  }
   return data;
 }
 
@@ -152,9 +157,9 @@ function fmtDuration(s) {
   const to = s.ended_at ? new Date(s.ended_at) : new Date();
   const sec = Math.max(0, Math.round((to - from) / 1000));
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), r = sec % 60;
-  if (h) return `${h} h ${m} min`;
-  if (m) return `${m} min ${r} s`;
-  return `${r} s`;
+  if (h) return t("{0} h {1} min", h, m);
+  if (m) return t("{0} min {1} s", m, r);
+  return t("{0} s", r);
 }
 
 function fmtSeen(iso) {
@@ -162,26 +167,26 @@ function fmtSeen(iso) {
   const d = new Date(iso);
   const today = new Date();
   const hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  if (d.toDateString() === today.toDateString()) return "hoy " + hm;
+  if (d.toDateString() === today.toDateString()) return t("hoy ") + hm;
   return d.toLocaleDateString([], { day: "2-digit", month: "2-digit", year: "2-digit" }) + " " + hm;
 }
 
 const clientLabel = (s) => [s.client_company, s.client_name].filter(Boolean).join(" · ");
 /** Nombre de la PC de una sesión («(eliminada)» si se eliminó; el historial queda). */
-const pcName = (s) => (s.client_name ? s.client_name + (s.client_deleted ? " (eliminada)" : "") : "Sin PC");
+const pcName = (s) => (s.client_name ? s.client_name + (s.client_deleted ? t(" (eliminada)") : "") : t("Sin PC"));
 
 function badge(state, s) {
   // Una sesión de un equipo instalado no tiene código: "redeemed" es "conectando".
-  const text = s && s.device_id && state === "redeemed" ? "conectando" : stateLabel(state);
+  const text = s && s.device_id && state === "redeemed" ? t("conectando") : stateLabel(state);
   return el("span", { class: "badge " + state, text });
 }
 
 function deviceStatus(d) {
-  if (!d) return ["", "Sin agente"];
-  if (d.revoked_at) return ["revoked", "Revocado"];
-  if (d.live_session_id) return ["busy", "Conectado"];
-  if (d.online) return ["online", "En línea"];
-  return ["", "Desconectado"];
+  if (!d) return ["", t("Sin agente")];
+  if (d.revoked_at) return ["revoked", t("Revocado")];
+  if (d.live_session_id) return ["busy", t("Conectado")];
+  if (d.online) return ["online", t("En línea")];
+  return ["", t("Desconectado")];
 }
 
 /** Compara versiones a.b.c (negativo si a < b). */
@@ -213,7 +218,7 @@ const companyByName = (name) => st.companies.find((c) => c.name === name) || nul
 /** Llena el filtro de empresa ("*" = todas) y devuelve el valor que quedó elegido. */
 function companyOptions(selectEl, value, allLabel) {
   const opts = [el("option", { text: allLabel, attrs: { value: "*" } })];
-  for (const c of companies()) opts.push(el("option", { text: c || "Sin empresa", attrs: { value: c } }));
+  for (const c of companies()) opts.push(el("option", { text: c || t("Sin empresa"), attrs: { value: c } }));
   selectEl.replaceChildren(...opts);
   selectEl.value = value;
   if (selectEl.value !== value) selectEl.value = "*";
@@ -226,7 +231,7 @@ function showLogin() {
   stopPolling();
   // (idle se declara más abajo, pero showLogin solo corre después de cargar todo.)
   if (idle.expired || (st.me && Date.now() - idle.last >= idleLimit() - 5000)) {
-    showLoginNote("Se cerró la sesión por inactividad. Vuelve a entrar.");
+    showLoginNote(t("Se cerró la sesión por inactividad. Vuelve a entrar."));
   }
   idle.expired = false;
   idleHideWarning();
@@ -254,7 +259,7 @@ $("setup-form").addEventListener("submit", async (ev) => {
   const base = { code: f.code.value.trim(), username: f.username.value.trim().toLowerCase() };
   try {
     if (!step2) {
-      if (f.password.value !== f.password2.value) throw new Error("Las contraseñas no coinciden.");
+      if (f.password.value !== f.password2.value) throw new Error(t("Las contraseñas no coinciden."));
       const r = await api("POST", "/api/setup/begin", base);
       showTOTPSecret("setup", r);
       $("setup-account").textContent = base.username;
@@ -272,7 +277,7 @@ $("setup-form").addEventListener("submit", async (ev) => {
     $("login-form").username.value = user;
     $("login-error").textContent = "";
     $("login-form").password.focus();
-    showLoginNote("Administrador creado. Entra con tu contraseña y un código nuevo de la app.");
+    showLoginNote(t("Administrador creado. Entra con tu contraseña y un código nuevo de la app."));
   } catch (e) {
     $("setup-error").textContent = e.message;
   }
@@ -328,6 +333,7 @@ async function loggedIn(me) {
   $("nav-marca").classList.toggle("hidden", me.role !== "admin");
   $("nav-avisos").classList.toggle("hidden", me.role !== "admin");
   $("nav-seguridad").classList.toggle("hidden", me.role !== "admin");
+  $("nav-respaldos").classList.toggle("hidden", me.role !== "admin");
   const name = me.display_name || me.username;
   $("who").textContent = name;
   $("avatar").textContent = name.trim().slice(0, 1);
@@ -339,7 +345,7 @@ async function loggedIn(me) {
 // Barra lateral contraíble (se recuerda en este navegador).
 function setSideCollapsed(on) {
   $("view-app").classList.toggle("side-collapsed", on);
-  $("side-toggle").setAttribute("aria-label", on ? "Expandir el menú" : "Contraer el menú");
+  $("side-toggle").setAttribute("aria-label", on ? t("Expandir el menú") : t("Contraer el menú"));
   try { localStorage.setItem("oc.side", on ? "1" : "0"); } catch { /* sin almacenamiento */ }
 }
 $("side-toggle").addEventListener("click", () => setSideCollapsed(!$("view-app").classList.contains("side-collapsed")));
@@ -365,6 +371,7 @@ function route() {
   else if (h === "#/marca") page = "marca";
   else if (h === "#/avisos") page = "avisos";
   else if (h === "#/seguridad") page = "seguridad";
+  else if (h === "#/respaldos") page = "respaldos";
   else if (h === "#/cuenta") page = "cuenta";
   const changed = page !== st.page || pcId !== st.pcId || !$("page").firstChild;
   st.page = page;
@@ -377,6 +384,8 @@ function route() {
   $("view-app").classList.remove("hidden");
   if (changed) {
     closeRowMenu();
+    stopProcesses();
+    closeTerminal();
     PAGES[page].mount();
   }
   refresh();
@@ -421,7 +430,7 @@ async function refresh() {
   $("nav-count-equipos").textContent = active.length ? String(active.filter((d) => d.online).length) + "/" + active.length : "";
   const live = st.clients.reduce((n, c) => n + c.live_sessions, 0);
   $("nav-count-sesiones").textContent = live ? String(live) : "";
-  $("side-version").textContent = st.latest ? "Agente publicado: " + st.latest : "";
+  $("side-version").textContent = st.latest ? t("Agente publicado: ") + st.latest : "";
   PAGES[st.page].update();
   checkNewCode();
   if (st.detailId) renderDetail(st.detailId);
@@ -455,7 +464,7 @@ function makeTable(bodyId, cols, state, onSort) {
       th.dataset.key = c.key;
       th.addEventListener("click", () => {
         if (state.sort === c.key) state.dir = -state.dir;
-        else { state.sort = c.key; state.dir = c.key === "created" || c.key === "seen" ? -1 : 1; }
+        else { state.sort = c.key; state.dir = c.desc || c.key === "created" || c.key === "seen" ? -1 : 1; }
         onSort();
       });
     }
@@ -494,7 +503,7 @@ $("main").addEventListener("scroll", closeRowMenu);
 
 function moreButton(items) {
   return el("button", {
-    class: "ghost sm more", icon: "dots", title: "Más acciones", attrs: { type: "button", "aria-haspopup": "true", "aria-label": "Más acciones" },
+    class: "ghost sm more", icon: "dots", title: t("Más acciones"), attrs: { type: "button", "aria-haspopup": "true", "aria-label": t("Más acciones") },
     on: { click: (ev) => { ev.stopPropagation(); openRowMenu(ev.currentTarget, items()); } },
   });
 }
@@ -503,11 +512,11 @@ function sessionActions(s) {
   const td = el("td", { class: "actions" });
   if (LIVE.has(s.state)) {
     td.append(el("button", {
-      class: "primary sm", text: "Ver", icon: "eye", attrs: { type: "button" },
+      class: "primary sm", text: t("Ver"), icon: "eye", attrs: { type: "button" },
       on: { click: (ev) => { ev.stopPropagation(); location.hash = "#/ver/" + s.id; } },
     }));
     td.append(el("button", {
-      class: "ghost sm", text: "Terminar", icon: "player-stop", attrs: { type: "button" },
+      class: "ghost sm", text: t("Terminar"), icon: "player-stop", attrs: { type: "button" },
       on: { click: (ev) => { ev.stopPropagation(); endSession(s.id); } },
     }));
   }
@@ -525,22 +534,23 @@ function sessionRow(s, opts) {
       el("span", { class: "sub", text: s.client_company || "" })));
   }
   cells.push(
-    el("td", {}, el("span", { text: s.agent_hostname || "—" }),
+    el("td", {}, s.platform === "android" ? el("span", { class: "plat", icon: "device-mobile", title: t("Teléfono Android") }) : null,
+      el("span", { text: s.agent_hostname || "—" }),
       s.agent_username ? el("span", { class: "sub", text: s.agent_username }) : null),
-    el("td", { class: "note", text: s.note || (s.device_id ? "Acceso desatendido" : "") }),
+    el("td", { class: "note", text: s.note || (s.device_id ? t("Acceso desatendido") : "") }),
     el("td", { class: "col-op", text: s.operator_name || "" }),
     sessionActions(s));
   return el("tr", { class: "clickable" + (st.detailId === s.id ? " selected" : ""), on: { click: () => openDetail(s.id) } }, ...cells);
 }
 
 const SESSION_COLS = (hidePc) => [
-  { key: "state", label: "Estado", sort: true },
-  { key: "created", label: "Inicio", sort: true },
-  { key: "duration", label: "Duración", cls: "col-dur" },
+  { key: "state", label: t("Estado"), sort: true },
+  { key: "created", label: t("Inicio"), sort: true },
+  { key: "duration", label: t("Duración"), cls: "col-dur" },
   ...(hidePc ? [] : [{ key: "pc", label: "PC", sort: true }]),
-  { key: "host", label: "Equipo y usuario", sort: true },
-  { key: "note", label: "Nota" },
-  { key: "op", label: "Técnico", sort: true, cls: "col-op" },
+  { key: "host", label: t("Equipo y usuario"), sort: true },
+  { key: "note", label: t("Nota") },
+  { key: "op", label: t("Técnico"), sort: true, cls: "col-op" },
   { key: "act", label: "" },
 ];
 
@@ -567,19 +577,19 @@ function statCard(label, value, sub, href, ic) {
 
 const pagePanel = {
   mount() {
-    setTitle("Panel", "Resumen de equipos y sesiones");
+    setTitle(t("Panel"), t("Resumen de equipos y sesiones"));
     $("page").replaceChildren(
       el("div", { class: "stats", attrs: { id: "panel-stats" } }),
       el("div", { class: "panel-cols" },
         el("section", {},
-          el("h2", { class: "section-title" }, el("span", { text: "Sesiones recientes" }), el("a", { text: "Ver todas", attrs: { href: "#/sesiones" } })),
+          el("h2", { class: "section-title" }, el("span", { text: t("Sesiones recientes") }), el("a", { text: t("Ver todas"), attrs: { href: "#/sesiones" } })),
           el("div", { class: "table-wrap" }, el("table", { class: "grid" },
-            el("thead", {}, el("tr", {}, ...["Estado", "Inicio", "PC", ""].map((t) => el("th", { text: t })))),
+            el("thead", {}, el("tr", {}, ...[t("Estado"), t("Inicio"), "PC", ""].map((h) => el("th", { text: h })))),
             el("tbody", { attrs: { id: "recent-body" } })))),
         el("section", {},
-          el("h2", { class: "section-title" }, el("span", { text: "Equipos" }), el("a", { text: "Ver todos", attrs: { href: "#/equipos" } })),
+          el("h2", { class: "section-title" }, el("span", { text: t("Equipos") }), el("a", { text: t("Ver todos"), attrs: { href: "#/equipos" } })),
           el("div", { class: "table-wrap" }, el("table", { class: "grid" },
-            el("thead", {}, el("tr", {}, ...["Estado", "PC", "Última conexión", ""].map((t) => el("th", { text: t })))),
+            el("thead", {}, el("tr", {}, ...[t("Estado"), "PC", t("Última conexión"), ""].map((h) => el("th", { text: h })))),
             el("tbody", { attrs: { id: "panel-devices" } }))))));
   },
   update() {
@@ -588,25 +598,25 @@ const pagePanel = {
     const live = st.sessions.filter((s) => LIVE.has(s.state)).length;
     const old = active.filter(outdated).length;
     $("panel-stats").replaceChildren(
-      statCard("Equipos en línea", String(online), "de " + active.length, "#/equipos", "device-desktop"),
-      statCard("Sesiones en curso", String(live), "", "#/sesiones", "plug-connected"),
-      statCard("Empresas", String(st.companies.length), "", "#/empresas", "building"),
-      statCard("Agente publicado", st.latest || "—", !st.latest ? "sin publicar" : old ? old + " por actualizar" : active.length ? "todos al día" : "", "#/equipos", "rocket"));
+      statCard(t("Equipos en línea"), String(online), t("de ") + active.length, "#/equipos", "device-desktop"),
+      statCard(t("Sesiones en curso"), String(live), "", "#/sesiones", "plug-connected"),
+      statCard(t("Empresas"), String(st.companies.length), "", "#/empresas", "building"),
+      statCard(t("Agente publicado"), st.latest || "—", !st.latest ? t("sin publicar") : old ? old + t(" por actualizar") : active.length ? t("todos al día") : "", "#/equipos", "rocket"));
     const recent = st.sessions.slice(0, 7).map((s) => el("tr", { class: "clickable", on: { click: () => openDetail(s.id) } },
       el("td", {}, badge(s.state, s)), el("td", { text: fmtStart(s.created_at) }),
       el("td", {}, el("span", { class: "name", text: pcName(s) }), el("span", { class: "sub", text: s.client_company || "" })),
       sessionActions(s)));
-    $("recent-body").replaceChildren(...(recent.length ? recent : [emptyRow(4, "Todavía no hay sesiones.")]));
+    $("recent-body").replaceChildren(...(recent.length ? recent : [emptyRow(4, t("Todavía no hay sesiones."))]));
     const devs = active.slice().sort((a, b) => (b.online - a.online) || cmp(b.last_seen_at || "", a.last_seen_at || "")).slice(0, 7)
       .map((d) => {
         const [cls, label] = deviceStatus(d);
         return el("tr", { class: "clickable", on: { click: () => { location.hash = "#/pc/" + d.client_id; } } },
           el("td", {}, el("span", { class: "dot " + cls }), label),
           el("td", {}, el("span", { class: "name", text: d.client_name }), el("span", { class: "sub", text: d.client_company || "" })),
-          el("td", { text: d.online ? "ahora" : fmtSeen(d.last_seen_at) }),
+          el("td", { text: d.online ? t("ahora") : fmtSeen(d.last_seen_at) }),
           el("td", { class: "actions" }, connectButton(d)));
       });
-    $("panel-devices").replaceChildren(...(devs.length ? devs : [emptyRow(4, "Todavía no hay equipos instalados.")]));
+    $("panel-devices").replaceChildren(...(devs.length ? devs : [emptyRow(4, t("Todavía no hay equipos instalados."))]));
   },
 };
 
@@ -614,7 +624,7 @@ const pagePanel = {
 
 function connectButton(d) {
   const b = el("button", {
-    class: "primary sm", text: "Conectar", icon: "plug-connected", attrs: { type: "button" },
+    class: "primary sm", text: t("Conectar"), icon: "plug-connected", attrs: { type: "button" },
     on: { click: (ev) => { ev.stopPropagation(); connectDevice(d); } },
   });
   b.disabled = !d.online && !d.live_session_id;
@@ -626,9 +636,9 @@ function deviceMenu(d) {
   const c = st.clients.find((x) => x.id === d.client_id);
   if (outdated(d) && d.online && !d.updating) items.push(["Actualizar a " + st.latest, () => updateDevice(d)]);
   if (c) items.push(["Editar PC y notas", () => openClientDialog(c)]);
-  items.push(["Mover a otra empresa", () => openMoveDialog([d.client_id], d.client_name, d.client_company || "")]);
-  items.push(["Ver ficha", () => { location.hash = "#/pc/" + d.client_id; }]);
-  if (!d.revoked_at) items.push(["Revocar acceso", () => revokeDevice(d), "danger-text"]);
+  items.push([t("Mover a otra empresa"), () => openMoveDialog([d.client_id], d.client_name, d.client_company || "")]);
+  items.push([t("Ver ficha"), () => { location.hash = "#/pc/" + d.client_id; }]);
+  if (!d.revoked_at) items.push([t("Revocar acceso"), () => revokeDevice(d), "danger-text"]);
   items.push(["Eliminar PC", () => deleteClient({ id: d.client_id, name: d.client_name }, Boolean(!d.revoked_at)), "danger-text"]);
   return items;
 }
@@ -667,10 +677,10 @@ function toggleGroup(name) {
 /** Acciones de una empresa (menú ⋯ en Equipos y Empresas). */
 function companyMenu(k) {
   return [
-    ["Nueva sesión para esta empresa", () => openSessionDialog({ company: k.name })],
-    ["Asignar equipos", () => openAssignDialog(k)],
-    ["Renombrar", () => openCompanyDialog(k)],
-    ["Borrar empresa", () => deleteCompany(k), "danger-text"],
+    [t("Nueva sesión para esta empresa"), () => openSessionDialog({ company: k.name })],
+    [t("Asignar equipos"), () => openAssignDialog(k)],
+    [t("Renombrar"), () => openCompanyDialog(k)],
+    [t("Borrar empresa"), () => deleteCompany(k), "danger-text"],
   ];
 }
 
@@ -679,15 +689,15 @@ function groupRow(name, devs, colspan) {
   const k = companyByName(name);
   const closed = collapsed.has(name);
   const online = devs.filter((d) => d.online).length;
-  const label = name || "Sin empresa";
+  const label = name || t("Sin empresa");
   const actions = el("span", { class: "group-actions" },
     el("button", {
-      class: "link", text: "Nueva sesión", attrs: { type: "button" },
+      class: "link", text: t("Nueva sesión"), attrs: { type: "button" },
       on: { click: (ev) => { ev.stopPropagation(); openSessionDialog({ company: name }); } },
     }));
   if (k) {
     actions.append(
-      el("button", { class: "link", text: "Asignar equipos", attrs: { type: "button" }, on: { click: (ev) => { ev.stopPropagation(); openAssignDialog(k); } } }),
+      el("button", { class: "link", text: t("Asignar equipos"), attrs: { type: "button" }, on: { click: (ev) => { ev.stopPropagation(); openAssignDialog(k); } } }),
       moreButton(() => companyMenu(k)));
   }
   return el("tr", { class: "group-row", attrs: { "data-company": name }, on: { click: () => toggleGroup(name) } },
@@ -695,26 +705,26 @@ function groupRow(name, devs, colspan) {
       el("div", { class: "group-head" },
         el("button", {
           class: "group-toggle", icon: closed ? "chevron-right" : "chevron-down",
-          attrs: { type: "button", "aria-expanded": String(!closed), "aria-label": (closed ? "Mostrar" : "Ocultar") + " los equipos de " + label },
+          attrs: { type: "button", "aria-expanded": String(!closed), "aria-label": (closed ? t("Mostrar") : t("Ocultar")) + t(" los equipos de ") + label },
           on: { click: (ev) => { ev.stopPropagation(); toggleGroup(name); } },
         }),
         icon("building"),
         el("span", { class: "group-name", text: label }),
-        el("span", { class: "group-count", text: devs.length ? `${devs.length} equipo${devs.length === 1 ? "" : "s"} · ${online} en línea` : "sin equipos" }),
+        el("span", { class: "group-count", text: devs.length ? t("{0} equipo{1} · {2} en línea", devs.length, devs.length === 1 ? "" : "s", online) : t("sin equipos") }),
         actions)));
 }
 
 function deviceRow(d) {
   const f = st.dev;
   const [cls, label] = deviceStatus(d);
-  const check = el("input", { attrs: { type: "checkbox", "aria-label": "Seleccionar " + d.client_name } });
+  const check = el("input", { attrs: { type: "checkbox", "aria-label": t("Seleccionar ") + d.client_name } });
   check.checked = f.sel.has(d.id);
   check.disabled = Boolean(d.revoked_at);
   check.addEventListener("click", (ev) => ev.stopPropagation());
   check.addEventListener("change", () => { if (check.checked) f.sel.add(d.id); else f.sel.delete(d.id); pageEquipos.update(); });
   const ver = el("td", { text: d.agent_version || "—" });
-  if (d.updating) ver.append(el("span", { class: "tag", text: "actualizando…" }));
-  else if (outdated(d)) ver.append(el("span", { class: "tag", text: "hay " + st.latest }));
+  if (d.updating) ver.append(el("span", { class: "tag", text: t("actualizando…") }));
+  else if (outdated(d)) ver.append(el("span", { class: "tag", text: t("hay ") + st.latest }));
   const actions = el("td", { class: "actions" });
   if (!d.revoked_at) actions.append(connectButton(d), moreButton(() => deviceMenu(d)));
   return el("tr", { class: "clickable device-row" + (d.revoked_at ? " revoked" : ""), on: { click: () => { location.hash = "#/pc/" + d.client_id; } } },
@@ -730,20 +740,20 @@ function deviceRow(d) {
 
 const pageEquipos = {
   mount() {
-    setTitle("Equipos", "PCs con " + document.body.dataset.brand + " instalado, por empresa");
+    setTitle(t("Equipos"), t("PCs con ") + document.body.dataset.brand + t(" instalado, por empresa"));
     const f = st.dev;
     f.sel.clear();
-    const search = el("input", { class: "search", attrs: { type: "search", placeholder: "Buscar por PC, equipo, empresa o usuario", value: f.q } });
+    const search = el("input", { class: "search", attrs: { type: "search", placeholder: t("Buscar por PC, equipo, empresa o usuario"), value: f.q } });
     search.value = f.q;
     search.addEventListener("input", () => { f.q = search.value; pageEquipos.update(); });
-    const company = el("select", { attrs: { id: "dev-company", "aria-label": "Empresa" } });
+    const company = el("select", { attrs: { id: "dev-company", "aria-label": t("Empresa") } });
     company.addEventListener("change", () => { f.company = company.value; pageEquipos.update(); });
-    const status = el("select", { attrs: { "aria-label": "Estado" } },
-      ...[["active", "Todos (sin revocados)"], ["online", "En línea"], ["offline", "Desconectados"], ["outdated", "Por actualizar"], ["revoked", "Revocados"]]
+    const status = el("select", { attrs: { "aria-label": t("Estado") } },
+      ...[["active", t("Todos (sin revocados)")], ["online", t("En línea")], ["offline", t("Desconectados")], ["outdated", t("Por actualizar")], ["revoked", t("Revocados")]]
         .map(([v, t]) => el("option", { text: t, attrs: { value: v } })));
     status.value = f.status;
     status.addEventListener("change", () => { f.status = status.value; f.sel.clear(); pageEquipos.update(); });
-    const all = el("input", { attrs: { type: "checkbox", "aria-label": "Seleccionar todos", id: "dev-all" } });
+    const all = el("input", { attrs: { type: "checkbox", "aria-label": t("Seleccionar todos"), id: "dev-all" } });
     all.addEventListener("change", () => {
       f.sel.clear();
       if (all.checked) for (const d of filteredDevices()) if (!d.revoked_at) f.sel.add(d.id);
@@ -752,10 +762,10 @@ const pageEquipos = {
     const wrap = makeTable("devices-body", [
       { key: "check", cls: "check", check: all },
       { key: "name", label: "PC", sort: true },
-      { key: "status", label: "Estado", sort: true },
-      { key: "user", label: "Usuario", sort: true },
-      { key: "seen", label: "Última conexión", sort: true },
-      { key: "version", label: "Versión", sort: true },
+      { key: "status", label: t("Estado"), sort: true },
+      { key: "user", label: t("Usuario"), sort: true },
+      { key: "seen", label: t("Última conexión"), sort: true },
+      { key: "version", label: t("Versión"), sort: true },
       { key: "act", label: "" },
     ], f, () => pageEquipos.update());
     wrap.id = "devices-wrap";
@@ -775,16 +785,16 @@ const pageEquipos = {
     if (moving.length) {
       const old = [...new Set(moving.map((d) => d.last_host))].join(", ");
       const stuck = moving.filter((d) => cmpVersion(d.agent_version, MOVE_MIN_VERSION) < 0).length;
-      note.textContent = (moving.length === 1 ? "1 equipo todavía se conecta" : moving.length + " equipos todavía se conectan") +
-        " por el nombre viejo del servidor (" + old + "). Se mudan solos al conectarse" +
-        (stuck ? "; " + stuck + " tiene(n) un agente anterior a la " + MOVE_MIN_VERSION + ": actualízalo(s) para que se muden" : "") +
-        ". Cuando no quede ninguno, puedes quitar el nombre viejo (OC_DROP_ALIASES=1 al reinstalar).";
+      note.textContent = (moving.length === 1 ? t("1 equipo todavía se conecta") : moving.length + t(" equipos todavía se conectan")) +
+        t(" por el nombre viejo del servidor (") + old + t("). Se mudan solos al conectarse") +
+        (stuck ? "; " + stuck + t(" tiene(n) un agente anterior a la ") + MOVE_MIN_VERSION + t(": actualízalo(s) para que se muden") : "") +
+        t(". Cuando no quede ninguno, puedes quitar el nombre viejo (OC_DROP_ALIASES=1 al reinstalar).");
     }
-    f.company = companyOptions($("dev-company"), f.company, "Todas las empresas");
+    f.company = companyOptions($("dev-company"), f.company, t("Todas las empresas"));
     const list = filteredDevices();
     for (const id of [...f.sel]) if (!list.some((d) => d.id === id && !d.revoked_at)) f.sel.delete(id);
     markSort($("devices-wrap"), f);
-    $("dev-count").textContent = list.length === 1 ? "1 equipo" : list.length + " equipos";
+    $("dev-count").textContent = list.length === 1 ? t("1 equipo") : list.length + t(" equipos");
     $("dev-all").checked = list.length > 0 && list.every((d) => d.revoked_at || f.sel.has(d.id));
     // Un grupo por empresa (también las vacías, salvo que se esté buscando o filtrando
     // por estado) y «Sin empresa» al final si tiene equipos.
@@ -801,26 +811,26 @@ const pageEquipos = {
       if (!collapsed.has(name)) rows.push(...devs.map(deviceRow));
     }
     $("devices-body").replaceChildren(...(rows.length ? rows : [emptyRow(7, st.devices.length || st.companies.length
-      ? "Ningún equipo coincide con el filtro."
-      : "Todavía no hay empresas ni equipos. Crea una empresa y después una sesión con código para ella: al abrir el programa, la PC queda instalada en esa empresa.")]));
+      ? t("Ningún equipo coincide con el filtro.")
+      : t("Todavía no hay empresas ni equipos. Crea una empresa y después una sesión con código para ella: al abrir el programa, la PC queda instalada en esa empresa."))]));
     // Acciones sobre los seleccionados.
     const sel = list.filter((d) => f.sel.has(d.id));
     const bulk = $("dev-bulk");
     bulk.classList.toggle("hidden", sel.length === 0);
     if (sel.length) {
       const upd = sel.filter((d) => outdated(d) && d.online && !d.updating);
-      const b1 = el("button", { class: "ghost sm", icon: "refresh", text: `Actualizar (${upd.length})`, attrs: { type: "button" },
+      const b1 = el("button", { class: "ghost sm", icon: "refresh", text: t("Actualizar ({0})", upd.length), attrs: { type: "button" },
         on: { click: () => bulkUpdate(upd) } });
       b1.disabled = upd.length === 0;
       const pcs = [...new Set(sel.map((d) => d.client_id))];
       const from = [...new Set(sel.map((d) => d.client_company || ""))];
-      bulk.replaceChildren(el("strong", { text: sel.length === 1 ? "1 seleccionado" : sel.length + " seleccionados" }),
+      bulk.replaceChildren(el("strong", { text: sel.length === 1 ? t("1 seleccionado") : sel.length + t(" seleccionados") }),
         b1,
-        el("button", { class: "ghost sm", text: "Mover a otra empresa", icon: "arrows-exchange", attrs: { type: "button", id: "bulk-move" },
-          on: { click: () => openMoveDialog(pcs, pcs.length === 1 ? sel[0].client_name : pcs.length + " PCs", from.length === 1 ? from[0] : null) } }),
-        el("button", { class: "ghost sm", text: "Revocar", icon: "ban", attrs: { type: "button" }, on: { click: () => bulkRevoke(sel) } }),
-        el("button", { class: "ghost sm danger-text", text: "Eliminar", icon: "trash", attrs: { type: "button", id: "bulk-delete" }, on: { click: () => bulkDelete(sel) } }),
-        el("button", { class: "link", text: "Quitar selección", attrs: { type: "button" }, on: { click: () => { f.sel.clear(); pageEquipos.update(); } } }));
+        el("button", { class: "ghost sm", text: t("Mover a otra empresa"), icon: "arrows-exchange", attrs: { type: "button", id: "bulk-move" },
+          on: { click: () => openMoveDialog(pcs, pcs.length === 1 ? sel[0].client_name : pcs.length + t(" PCs"), from.length === 1 ? from[0] : null) } }),
+        el("button", { class: "ghost sm", text: t("Revocar"), icon: "ban", attrs: { type: "button" }, on: { click: () => bulkRevoke(sel) } }),
+        el("button", { class: "ghost sm danger-text", text: t("Eliminar"), icon: "trash", attrs: { type: "button", id: "bulk-delete" }, on: { click: () => bulkDelete(sel) } }),
+        el("button", { class: "link", text: t("Quitar selección"), attrs: { type: "button" }, on: { click: () => { f.sel.clear(); pageEquipos.update(); } } }));
     }
   },
 };
@@ -831,7 +841,7 @@ async function bulkUpdate(list) {
     try { await api("POST", "/api/devices/" + encodeURIComponent(d.id) + "/update"); ok++; }
     catch (e) { fail.push(d.client_name + ": " + e.message); }
   }
-  showMsg(`Actualizando ${ok} equipo(s) a la versión ${st.latest}.` + (fail.length ? " Fallaron: " + fail.join("; ") : ""), "info");
+  showMsg(t("Actualizando {0} equipo(s) a la versión {1}.", ok, st.latest) + (fail.length ? t(" Fallaron: ") + fail.join("; ") : ""), "info");
   st.dev.sel.clear();
   refresh();
 }
@@ -839,12 +849,12 @@ async function bulkUpdate(list) {
 /** Elimina una PC: corta su acceso y la saca de las listas (el historial queda). */
 async function deleteClient(c, installed) {
   const what = installed
-    ? "Se corta su acceso: el programa queda instalado en esa PC pero ya no puede conectarse (el cliente puede desinstalarlo desde Aplicaciones). "
+    ? t("Se corta su acceso: el programa queda instalado en esa PC pero ya no puede conectarse (el cliente puede desinstalarlo desde Aplicaciones). ")
     : "";
-  if (!confirm(`¿Eliminar la PC «${c.name}»? ${what}Desaparece de las listas; su historial de sesiones y la auditoría se conservan.`)) return;
+  if (!confirm(t("¿Eliminar la PC «{0}»? {1}Desaparece de las listas; su historial de sesiones y la auditoría se conservan.", c.name, what))) return;
   try {
     await api("DELETE", "/api/clients/" + c.id);
-    showMsg(`PC «${c.name}» eliminada.`, "info");
+    showMsg(t("PC «{0}» eliminada.", c.name), "info");
     if (st.page === "pc" && st.pcId === c.id) location.hash = "#/equipos";
   } catch (e) {
     showMsg(e.message);
@@ -854,18 +864,18 @@ async function deleteClient(c, installed) {
 
 async function bulkDelete(list) {
   const pcs = [...new Map(list.map((d) => [d.client_id, d])).values()];
-  if (!confirm(`¿Eliminar ${pcs.length} PC(s)? Se corta su acceso y desaparecen de las listas; el historial se conserva.`)) return;
+  if (!confirm(t("¿Eliminar {0} PC(s)? Se corta su acceso y desaparecen de las listas; el historial se conserva.", pcs.length))) return;
   const fail = [];
   for (const d of pcs) {
     try { await api("DELETE", "/api/clients/" + d.client_id); } catch (e) { fail.push(d.client_name + ": " + e.message); }
   }
   st.dev.sel.clear();
-  showMsg(fail.length ? fail.join(" · ") : `${pcs.length} PC(s) eliminada(s).`, fail.length ? "" : "info");
+  showMsg(fail.length ? fail.join(" · ") : t("{0} PC(s) eliminada(s).", pcs.length), fail.length ? "" : "info");
   refresh();
 }
 
 async function bulkRevoke(list) {
-  if (!confirm(`¿Revocar ${list.length} equipo(s)? Ya no podrás conectarte hasta reinstalarlos.`)) return;
+  if (!confirm(t("¿Revocar {0} equipo(s)? Ya no podrás conectarte hasta reinstalarlos.", list.length))) return;
   for (const d of list) {
     try { await api("POST", "/api/devices/" + encodeURIComponent(d.id) + "/revoke"); } catch (e) { showMsg(e.message); }
   }
@@ -877,15 +887,15 @@ async function bulkRevoke(list) {
 
 const pageSesiones = {
   mount() {
-    setTitle("Sesiones", "Sesiones con código y de equipos instalados");
+    setTitle(t("Sesiones"), t("Sesiones con código y de equipos instalados"));
     const f = st.ses;
-    const search = el("input", { class: "search", attrs: { type: "search", placeholder: "Buscar por PC, equipo, usuario, nota o técnico" } });
+    const search = el("input", { class: "search", attrs: { type: "search", placeholder: t("Buscar por PC, equipo, usuario, nota o técnico") } });
     search.value = f.q;
     search.addEventListener("input", () => { f.q = search.value; pageSesiones.update(); });
-    const company = el("select", { attrs: { id: "ses-company", "aria-label": "Empresa" } });
+    const company = el("select", { attrs: { id: "ses-company", "aria-label": t("Empresa") } });
     company.addEventListener("change", () => { f.company = company.value; pageSesiones.update(); });
-    const state = el("select", { attrs: { "aria-label": "Estado" } },
-      ...[["all", "Todas"], ["live", "En curso"], ["ended", "Terminadas"]].map(([v, t]) => el("option", { text: t, attrs: { value: v } })));
+    const state = el("select", { attrs: { "aria-label": t("Estado") } },
+      ...[["all", t("Todas")], ["live", t("En curso")], ["ended", t("Terminadas")]].map(([v, t]) => el("option", { text: t, attrs: { value: v } })));
     state.value = f.state;
     state.addEventListener("change", () => { f.state = state.value; pageSesiones.update(); });
     const wrap = makeTable("sessions-body", SESSION_COLS(false), f, () => pageSesiones.update());
@@ -896,7 +906,7 @@ const pageSesiones = {
   },
   update() {
     const f = st.ses, q = fold(f.q);
-    f.company = companyOptions($("ses-company"), f.company, "Todas las empresas");
+    f.company = companyOptions($("ses-company"), f.company, t("Todas las empresas"));
     const list = sortSessions(st.sessions.filter((s) => {
       if (f.state === "live" && !LIVE.has(s.state)) return false;
       if (f.state === "ended" && LIVE.has(s.state)) return false;
@@ -905,9 +915,9 @@ const pageSesiones = {
       return true;
     }), f);
     markSort($("sessions-wrap"), f);
-    $("ses-count").textContent = list.length === 1 ? "1 sesión" : list.length + " sesiones";
+    $("ses-count").textContent = list.length === 1 ? t("1 sesión") : list.length + t(" sesiones");
     const rows = list.map((s) => sessionRow(s));
-    $("sessions-body").replaceChildren(...(rows.length ? rows : [emptyRow(8, "No hay sesiones con este filtro.")]));
+    $("sessions-body").replaceChildren(...(rows.length ? rows : [emptyRow(8, t("No hay sesiones con este filtro."))]));
   },
 };
 
@@ -915,17 +925,17 @@ const pageSesiones = {
 
 const pageEmpresas = {
   mount() {
-    setTitle("Empresas", "Cada empresa agrupa sus PCs; una PC está en una sola empresa");
+    setTitle(t("Empresas"), t("Cada empresa agrupa sus PCs; una PC está en una sola empresa"));
     const f = st.emp;
-    const search = el("input", { class: "search", attrs: { type: "search", placeholder: "Buscar empresa" } });
+    const search = el("input", { class: "search", attrs: { type: "search", placeholder: t("Buscar empresa") } });
     search.value = f.q;
     search.addEventListener("input", () => { f.q = search.value; pageEmpresas.update(); });
     const wrap = makeTable("companies-body", [
-      { key: "name", label: "Empresa", sort: true },
-      { key: "pcs", label: "PCs", sort: true },
-      { key: "online", label: "En línea", sort: true },
-      { key: "sessions", label: "Sesiones", sort: true },
-      { key: "live", label: "En curso", sort: true },
+      { key: "name", label: t("Empresa"), sort: true },
+      { key: "pcs", label: t("PCs"), sort: true },
+      { key: "online", label: t("En línea"), sort: true },
+      { key: "sessions", label: t("Sesiones"), sort: true },
+      { key: "live", label: t("En curso"), sort: true },
       { key: "act", label: "" },
     ], f, () => pageEmpresas.update());
     wrap.id = "companies-wrap";
@@ -933,7 +943,7 @@ const pageEmpresas = {
   },
   update() {
     const f = st.emp, q = fold(f.q);
-    const rows = companies().filter((c) => !q || fold(c || "Sin empresa").includes(q)).map((c) => {
+    const rows = companies().filter((c) => !q || fold(c || t("Sin empresa")).includes(q)).map((c) => {
       const pcs = st.clients.filter((x) => (x.company || "") === c);
       const devs = st.devices.filter((d) => !d.revoked_at && (d.client_company || "") === c);
       return { name: c, pcs: pcs.length, online: devs.filter((d) => d.online).length,
@@ -948,66 +958,96 @@ const pageEmpresas = {
         class: "clickable",
         on: { click: () => { st.dev.company = r.name; st.dev.status = "active"; collapsed.delete(r.name); location.hash = "#/equipos"; } },
       },
-      el("td", { class: "name", text: r.name || "Sin empresa" }),
+      el("td", { class: "name", text: r.name || t("Sin empresa") }),
       el("td", { text: String(r.pcs) }),
       el("td", {}, el("span", { class: "dot" + (r.online ? " online" : "") }), String(r.online)),
       el("td", { text: String(r.sessions) }),
       el("td", { text: r.live ? String(r.live) : "—" }),
       el("td", { class: "actions" }, k ? moreButton(() => companyMenu(k)) : null));
-    }) : [emptyRow(6, "Todavía no hay empresas. Crea la primera con «Nueva empresa».")]));
+    }) : [emptyRow(6, t("Todavía no hay empresas. Crea la primera con «Nueva empresa»."))]));
   },
 };
 
 // ---------- Página: ficha de una PC ----------
+
+const PC_TABS = ["sesiones", "procesos", "servicios", "terminal"];
 
 const pagePC = {
   mount() {
     setTitle("PC", "");
     const wrap = makeTable("sessions-body", SESSION_COLS(true), st.ses, () => pagePC.update());
     wrap.id = "sessions-wrap";
+    const tab = (key, label, ic) => el("button", { class: st.pcTab === key ? "selected" : "", text: label, icon: ic,
+      attrs: { type: "button", role: "tab", id: "pc-tab-" + key, "aria-selected": String(st.pcTab === key) },
+      on: { click: () => pagePC.showTab(key) } });
+    svc.list = null;
+    svc.err = "";
+    svc.dev = null;
     $("page").replaceChildren(
       el("div", { class: "card pc-card", attrs: { id: "pc-card" } }),
-      el("h2", { class: "section-title" }, el("span", { text: "Sesiones de esta PC" })),
-      wrap);
+      el("div", { class: "card inv-card hidden", attrs: { id: "inv-card" } }),
+      el("div", { class: "tabs", attrs: { role: "tablist" } }, tab("sesiones", t("Sesiones"), "history"),
+        tab("procesos", t("Procesos"), "list-details"), tab("servicios", t("Servicios"), "server-2"),
+        tab("terminal", t("Terminal"), "terminal-2")),
+      el("section", { class: st.pcTab === "sesiones" ? "" : "hidden", attrs: { id: "pc-sessions" } }, wrap),
+      processesSection(),
+      servicesSection(),
+      terminalSection());
+    if (st.pcTab === "procesos") startProcesses();
+  },
+  showTab(key) {
+    st.pcTab = key;
+    for (const k of PC_TABS) {
+      $("pc-tab-" + k).classList.toggle("selected", k === key);
+      $("pc-tab-" + k).setAttribute("aria-selected", String(k === key));
+    }
+    $("pc-sessions").classList.toggle("hidden", key !== "sesiones");
+    $("pc-procs").classList.toggle("hidden", key !== "procesos");
+    $("pc-svcs").classList.toggle("hidden", key !== "servicios");
+    $("pc-term").classList.toggle("hidden", key !== "terminal");
+    if (key === "procesos") startProcesses();
+    else stopProcesses();
+    if (key === "servicios") loadServices();
+    if (key === "terminal") renderTerminal();
   },
   update() {
     const c = st.clients.find((x) => x.id === st.pcId);
     if (!c) {
-      setTitle("PC no encontrada", "");
-      $("pc-card").replaceChildren(el("p", { class: "pc-hint", text: "Esta PC no existe o fue eliminada." }));
+      setTitle(t("PC no encontrada"), "");
+      $("pc-card").replaceChildren(el("p", { class: "pc-hint", text: t("Esta PC no existe o fue eliminada.") }));
       $("sessions-body").replaceChildren();
       return;
     }
-    setTitle(c.name, c.company || "Sin empresa");
+    setTitle(c.name, c.company || t("Sin empresa"));
     const d = deviceOf(c.id);
     const [cls, label] = deviceStatus(d);
     const info = [
-      ["Estado", el("span", {}, el("span", { class: "dot " + cls }), label)],
-      ["Empresa", c.company || "—"],
+      [t("Estado"), el("span", {}, el("span", { class: "dot " + cls }), label)],
+      [t("Empresa"), c.company || "—"],
     ];
     if (d) {
-      info.push(["Equipo", d.hostname], ["Usuario", d.win_user || "—"],
-        ["Última conexión", d.online ? "ahora" : fmtSeen(d.last_seen_at)],
-        ["Versión", (d.agent_version || "—") + (outdated(d) ? " (hay " + st.latest + ")" : "")],
-        ["Instalado", fmtSeen(d.enrolled_at)]);
-      if (d.last_host) info.push(["Servidor", d.last_host + (d.moving ? " (nombre viejo: se muda al conectarse)" : "")]);
+      info.push([t("Equipo"), d.hostname], [t("Usuario"), d.win_user || "—"],
+        [t("Última conexión"), d.online ? "ahora" : fmtSeen(d.last_seen_at)],
+        [t("Versión"), (d.agent_version || "—") + (outdated(d) ? " (hay " + st.latest + ")" : "")],
+        [t("Instalado"), fmtSeen(d.enrolled_at)]);
+      if (d.last_host) info.push([t("Servidor"), d.last_host + (d.moving ? t(" (nombre viejo: se muda al conectarse)") : "")]);
       if (d.last_ip) info.push(["Última IP", d.last_ip]);
     }
-    info.push(["Sesiones", String(c.sessions)]);
+    info.push([t("Sesiones"), String(c.sessions)]);
     const actions = el("div", { class: "pc-actions" });
     if (d && !d.revoked_at) {
       actions.append(connectButton(d));
       if (outdated(d) && d.online && !d.updating) {
-        actions.append(el("button", { class: "ghost", text: "Actualizar a " + st.latest, icon: "refresh", attrs: { type: "button" }, on: { click: () => updateDevice(d) } }));
+        actions.append(el("button", { class: "ghost", text: t("Actualizar a ") + st.latest, icon: "refresh", attrs: { type: "button" }, on: { click: () => updateDevice(d) } }));
       }
     }
-    actions.append(el("button", { class: "ghost", text: "Editar PC y notas", icon: "pencil", attrs: { type: "button", id: "edit-client" }, on: { click: () => openClientDialog(c) } }));
-    actions.append(el("button", { class: "ghost", text: "Mover a otra empresa", icon: "arrows-exchange", attrs: { type: "button", id: "move-client" },
+    actions.append(el("button", { class: "ghost", text: t("Editar PC y notas"), icon: "pencil", attrs: { type: "button", id: "edit-client" }, on: { click: () => openClientDialog(c) } }));
+    actions.append(el("button", { class: "ghost", text: t("Mover a otra empresa"), icon: "arrows-exchange", attrs: { type: "button", id: "move-client" },
       on: { click: () => openMoveDialog([c.id], c.name, c.company || "") } }));
     if (d && !d.revoked_at) {
-      actions.append(el("button", { class: "ghost", text: "Revocar acceso", icon: "ban", attrs: { type: "button" }, on: { click: () => revokeDevice(d) } }));
+      actions.append(el("button", { class: "ghost", text: t("Revocar acceso"), icon: "ban", attrs: { type: "button" }, on: { click: () => revokeDevice(d) } }));
     }
-    actions.append(el("button", { class: "ghost danger-text", text: "Eliminar PC", icon: "trash", attrs: { type: "button", id: "delete-client" },
+    actions.append(el("button", { class: "ghost danger-text", text: t("Eliminar PC"), icon: "trash", attrs: { type: "button", id: "delete-client" },
       on: { click: () => deleteClient(c, Boolean(d && !d.revoked_at)) } }));
     const card = [
       el("dl", { class: "pc-info" }, ...info.flatMap(([k, v]) => [el("div", {}, el("dt", { text: k }), el("dd", {}, v))])),
@@ -1015,47 +1055,598 @@ const pagePC = {
     ];
     if (c.notes) card.push(el("p", { class: "pc-notes", text: c.notes, attrs: { id: "client-notes" } }));
     if (!d || d.revoked_at) {
-      card.push(el("p", { class: "pc-hint", text: "Para conectarte cuando quieras, crea una sesión con código para esta PC: al abrir el programa queda instalado." }));
+      card.push(el("p", { class: "pc-hint", text: t("Para conectarte cuando quieras, crea una sesión con código para esta PC: al abrir el programa queda instalado.") }));
     }
     $("pc-card").replaceChildren(...card);
+    if (st.pcTab === "procesos" && !proc.loading && (proc.dev !== (d && d.id) || (!proc.list && !proc.err))) loadProcesses();
+    if (st.pcTab === "terminal") renderTerminal();
+    if (st.pcTab === "servicios" && !svc.loading && svc.dev !== (d && d.id)) loadServices();
+    renderInventory(d);
     markSort($("sessions-wrap"), st.ses);
     const rows = sortSessions(st.sessions, st.ses).map((s) => sessionRow(s, { hidePc: true }));
-    $("sessions-body").replaceChildren(...(rows.length ? rows : [emptyRow(7, "Todavía no hay sesiones con esta PC.")]));
+    $("sessions-body").replaceChildren(...(rows.length ? rows : [emptyRow(7, t("Todavía no hay sesiones con esta PC."))]));
   },
 };
 
+// ---------- Procesos de una PC (pestaña) ----------
+
+// Primera versión del agente que lista y termina procesos.
+const PROCESSES_MIN_VERSION = "0.15.0";
+const PROC_REFRESH_MS = 5000;
+// list: la última respuesta; dev: de qué equipo es; err: por qué no hay lista.
+const proc = { q: "", sort: "cpu", dir: -1, list: null, dev: null, err: "", loading: false, auto: true, timer: null };
+
+function fmtBytes(n) {
+  if (!n) return "0 MB";
+  if (n < 1048576) return Math.max(1, Math.round(n / 1024)) + " KB";
+  if (n >= 1 << 30) return (n / (1 << 30)).toLocaleString(undefined, { maximumFractionDigits: 1 }) + " GB";
+  return (n / 1048576).toLocaleString(undefined, { maximumFractionDigits: n < 10485760 ? 1 : 0 }) + " MB";
+}
+const fmtPct = (n) => n.toLocaleString(undefined, { minimumFractionDigits: n < 10 ? 1 : 0, maximumFractionDigits: 1 }) + " %";
+
+function processesSection() {
+  const search = el("input", { class: "search", attrs: { type: "search", id: "proc-search", placeholder: t("Buscar por nombre, ruta, usuario o PID") } });
+  search.value = proc.q;
+  search.addEventListener("input", () => { proc.q = search.value; renderProcesses(); });
+  const auto = el("input", { attrs: { type: "checkbox", id: "proc-auto" } });
+  auto.checked = proc.auto;
+  auto.addEventListener("change", () => { proc.auto = auto.checked; });
+  const wrap = makeTable("proc-body", [
+    { key: "name", label: t("Proceso"), sort: true },
+    { key: "pid", label: "PID", sort: true, cls: "num" },
+    { key: "user", label: t("Usuario"), sort: true },
+    { key: "cpu", label: "CPU", sort: true, desc: true, cls: "num" },
+    { key: "mem", label: t("Memoria"), sort: true, desc: true, cls: "num" },
+    { key: "started", label: t("Inició"), sort: true, desc: true },
+    { key: "act", label: "" },
+  ], proc, () => renderProcesses());
+  wrap.id = "proc-wrap";
+  return el("section", { class: st.pcTab === "procesos" ? "" : "hidden", attrs: { id: "pc-procs" } },
+    el("div", { class: "toolbar" }, search,
+      el("button", { class: "ghost", text: t("Actualizar"), icon: "refresh", attrs: { type: "button", id: "proc-refresh" }, on: { click: () => loadProcesses() } }),
+      el("label", { class: "proc-auto" }, auto, t("Actualizar cada 5 s")),
+      el("span", { class: "count-note", attrs: { id: "proc-count" } })),
+    el("p", { class: "proc-status", attrs: { id: "proc-status", role: "status" } }),
+    el("p", { class: "error", attrs: { id: "proc-msg", role: "alert" } }),
+    wrap);
+}
+
+function startProcesses() {
+  stopProcesses();
+  loadProcesses();
+  proc.timer = setInterval(() => {
+    if (proc.auto && !document.hidden && st.page === "pc" && st.pcTab === "procesos") loadProcesses();
+  }, PROC_REFRESH_MS);
+}
+
+function stopProcesses() {
+  if (proc.timer) clearInterval(proc.timer);
+  proc.timer = null;
+}
+
+/** Por qué no se pueden pedir los procesos de este equipo ("" = se puede). */
+function processesUnavailable(d) {
+  if (!d || d.revoked_at) return t("Esta PC no tiene ") + document.body.dataset.brand + t(" instalado: los procesos se ven en las PCs con el agente.");
+  if (!d.online) return t("La PC no está en línea. Los procesos se ven cuando el equipo está encendido y conectado.");
+  if (cmpVersion(d.agent_version, PROCESSES_MIN_VERSION) < 0) {
+    return t("Actualiza el agente de esta PC a ") + PROCESSES_MIN_VERSION + t(" o mayor para ver los procesos (tiene ") + (d.agent_version || t("una versión vieja")) + ").";
+  }
+  return "";
+}
+
+async function loadProcesses() {
+  if (!$("pc-procs")) return;
+  const d = deviceOf(st.pcId);
+  if (!d && !st.devices.length) return; // todavía no llegó la lista de equipos
+  if (proc.dev !== (d && d.id)) { proc.list = null; proc.dev = d && d.id; }
+  const why = processesUnavailable(d);
+  if (why) {
+    proc.err = why;
+    proc.list = null;
+    renderProcesses();
+    return;
+  }
+  if (proc.loading) return;
+  proc.loading = true;
+  renderProcesses();
+  try {
+    const r = await api("GET", "/api/devices/" + d.id + "/processes");
+    if (proc.dev === d.id) { proc.list = r; proc.err = ""; }
+  } catch (e) {
+    if (proc.dev === d.id) proc.err = e.message;
+  } finally {
+    proc.loading = false;
+  }
+  renderProcesses();
+}
+
+function sortProcesses(list) {
+  const k = proc.sort, dir = proc.dir;
+  const val = (p) => (k === "name" ? fold(p.name) : k === "user" ? fold(p.user) : k === "mem" ? p.memory : p[k]);
+  return list.slice().sort((a, b) => dir * cmp(val(a), val(b)) || cmp(a.pid, b.pid));
+}
+
+function processRow(p, d) {
+  const user = p.user || "";
+  const short = user.includes("\\") ? user.slice(user.lastIndexOf("\\") + 1) : user;
+  const act = el("td", { class: "actions" });
+  if (isAdmin()) {
+    act.append(el("button", { class: "ghost sm danger-text", text: t("Terminar"), icon: "x",
+      title: t("Terminar el proceso en la PC"), attrs: { type: "button" }, on: { click: () => killProcess(p, d) } }));
+  }
+  return el("tr", { attrs: { "data-pid": String(p.pid) } },
+    el("td", { class: "proc-name" }, el("span", { class: "name", text: p.name }),
+      p.path ? el("span", { class: "sub", text: p.path, title: p.path }) : null),
+    el("td", { class: "num", text: String(p.pid) }),
+    el("td", { text: short || "—", title: user }),
+    el("td", { class: "num" + (p.cpu >= 50 ? " hot" : ""), text: fmtPct(p.cpu) }),
+    el("td", { class: "num", text: fmtBytes(p.memory) }),
+    el("td", { text: p.started ? fmtSeen(new Date(p.started).toISOString()) : "—" }),
+    act);
+}
+
+function renderProcesses() {
+  if (!$("proc-body")) return;
+  const d = deviceOf(st.pcId);
+  markSort($("proc-wrap"), proc);
+  const status = $("proc-status");
+  const list = proc.list;
+  if (!list) {
+    status.textContent = proc.err || t("Pidiendo la lista al equipo…");
+    status.classList.toggle("error", Boolean(proc.err));
+    $("proc-count").textContent = "";
+    $("proc-body").replaceChildren(emptyRow(7, proc.err ? t("Sin lista de procesos.") : t("Cargando…")));
+    return;
+  }
+  const sm = list.summary;
+  status.classList.toggle("error", Boolean(proc.err));
+  status.textContent = proc.err
+    ? t("No se pudo actualizar: ") + proc.err + t(" (se muestra la última lista).")
+    : t("CPU {0} · Memoria {1} de {2} · ", fmtPct(sm.cpu), fmtBytes(sm.mem_used), fmtBytes(sm.mem_total)) +
+      t("{0} procesos · actualizada {1}", list.processes.length, new Date(list.at).toLocaleTimeString()) + (proc.loading ? t(" · actualizando…") : "");
+  const q = fold(proc.q.trim());
+  const shown = list.processes.filter((p) => !q || fold(p.name).includes(q) || fold(p.path).includes(q) ||
+    fold(p.user).includes(q) || String(p.pid) === q);
+  $("proc-count").textContent = q ? t("{0} de {1}", shown.length, list.processes.length) : "";
+  const rows = sortProcesses(shown).map((p) => processRow(p, d));
+  $("proc-body").replaceChildren(...(rows.length ? rows : [emptyRow(7, t("Ningún proceso coincide con la búsqueda."))]));
+}
+
+async function killProcess(p, d) {
+  const where = d ? t(" en ") + d.hostname : "";
+  if (!confirm(t("¿Terminar «{0}» (PID {1}){2}?\n\nSe cierra sin guardar: lo que no se haya guardado en ese programa se pierde.", p.name, p.pid, where))) return;
+  const msg = $("proc-msg");
+  msg.textContent = "";
+  msg.classList.remove("info");
+  try {
+    await api("POST", "/api/devices/" + d.id + "/processes/kill", { pid: p.pid, started: p.started });
+    msg.textContent = t("Se terminó «{0}» (PID {1}).", p.name, p.pid);
+    msg.classList.add("info");
+  } catch (e) {
+    msg.textContent = t("No se terminó «{0}»: {1}", p.name, e.message);
+  }
+  loadProcesses();
+}
+
+// ---------- Inventario de una PC (tarjeta) ----------
+
+const INVENTORY_MIN_VERSION = "0.16.0";
+const inv = { busy: false, msg: "" };
+
+const pct = (part, total) => (total ? Math.round((part * 100) / total) : 0);
+function fmtAgo(ms) {
+  const d = Math.floor((Date.now() - ms) / 86400000);
+  if (d < 1) return "hoy";
+  return d === 1 ? t("hace 1 día") : t("hace {0} días", d);
+}
+
+function renderInventory(d) {
+  const card = $("inv-card");
+  if (!card) return;
+  if (!d || d.revoked_at) { card.classList.add("hidden"); return; }
+  card.classList.remove("hidden");
+  const tooOld = cmpVersion(d.agent_version, INVENTORY_MIN_VERSION) < 0;
+  const i = d.inventory;
+  const head = el("h2", { class: "section-title" }, el("span", { text: t("Inventario") }),
+    el("span", { class: "inv-actions" },
+      el("span", { class: "muted small", text: d.inventory_at ? t("Actualizado ") + fmtSeen(d.inventory_at) : "" }),
+      el("button", { class: "ghost sm", text: inv.busy ? t("Actualizando…") : t("Actualizar"), icon: "refresh",
+        attrs: { type: "button", id: "inv-refresh" }, on: { click: () => refreshInventory(d) } })));
+  head.querySelector("#inv-refresh").disabled = inv.busy || !d.online || tooOld;
+  const rows = [];
+  if (i) {
+    rows.push(["Windows", [i.os, i.os_version, i.os_build ? t("(compilación ") + i.os_build + ")" : ""].filter(Boolean).join(" ")]);
+    if (i.model) rows.push([t("Equipo"), i.model]);
+    rows.push([t("Procesador"), i.cpu + (i.cores ? " · " + i.cores + t(" núcleos") : "")]);
+    rows.push([t("Memoria"), fmtBytes(i.ram)]);
+    rows.push([t("Disco libre"), el("span", {}, ...i.disks.map((k) => el("span", {
+      class: "inv-line" + (pct(k.free, k.total) < 10 ? " warn" : ""),
+      text: t("{0} {1} libres de {2} ({3} %)", k.drive, fmtBytes(k.free), fmtBytes(k.total), pct(k.free, k.total)) })))]);
+    rows.push([t("Antivirus"), i.antivirus.length ? el("span", {}, ...i.antivirus.map((a) => el("span", {
+      class: "inv-line" + (a.enabled && a.up_to_date ? "" : " warn"),
+      text: a.name + " (" + (a.enabled ? t("activo") : t("apagado")) + ", " + (a.up_to_date ? t("al día") : t("desactualizado")) + ")" })))
+      : t("Ninguno registrado (o es Windows Server)")]);
+    rows.push([t("Último reinicio"), i.boot ? fmtSeen(new Date(i.boot).toISOString()) + " (" + fmtAgo(i.boot) + ")" : "—"]);
+    rows.push(["IP local", i.local_ip || "—"]);
+  }
+  rows.push([t("IP pública"), d.last_ip || "—"]);
+  const note = tooOld ? t("Actualiza el agente a ") + INVENTORY_MIN_VERSION + t(" o mayor para ver el inventario.")
+    : !i ? (d.online ? t("Todavía no hay inventario: tócalo en «Actualizar».") : t("Todavía no hay inventario: llega cuando la PC se conecte."))
+    : "";
+  const parts = [head,
+    el("dl", { class: "pc-info" }, ...rows.flatMap(([k, v]) => [el("div", {}, el("dt", { text: k }), el("dd", {}, v))]))];
+  if (note || inv.msg) parts.push(el("p", { class: "muted small inv-note", text: inv.msg || note }));
+  card.replaceChildren(...parts);
+}
+
+async function refreshInventory(d) {
+  inv.busy = true;
+  inv.msg = "";
+  renderInventory(d);
+  try {
+    const nd = await api("POST", "/api/devices/" + d.id + "/inventory");
+    const k = st.devices.findIndex((x) => x.id === nd.id);
+    if (k >= 0) st.devices[k] = Object.assign({}, st.devices[k], nd);
+  } catch (e) {
+    inv.msg = t("No se pudo actualizar: ") + e.message;
+  } finally {
+    inv.busy = false;
+  }
+  renderInventory(deviceOf(st.pcId));
+}
+
+// ---------- Servicios de Windows de una PC (pestaña) ----------
+
+const SVC_STATES = { running: t("En ejecución"), stopped: t("Detenido"), starting: t("Iniciando"), stopping: t("Deteniéndose"), paused: t("En pausa"), other: "—" };
+const SVC_STARTS = { auto: t("Automático"), delayed: t("Automático (retrasado)"), manual: t("Manual"), disabled: t("Deshabilitado"), other: "—" };
+// list: la última lista; dev: de qué equipo; busy: servicios con una acción en curso.
+const svc = { q: "", show: "all", sort: "display", dir: 1, list: null, dev: null, err: "", loading: false, busy: new Set() };
+
+function servicesSection() {
+  const search = el("input", { class: "search", attrs: { type: "search", id: "svc-search", placeholder: t("Buscar servicio") } });
+  search.value = svc.q;
+  search.addEventListener("input", () => { svc.q = search.value; renderServices(); });
+  const show = el("select", { attrs: { id: "svc-show", "aria-label": t("Mostrar") } },
+    ...[["all", t("Todos")], ["running", t("En ejecución")], ["stopped", t("Detenidos")]].map(([v, t]) => el("option", { text: t, attrs: { value: v } })));
+  show.value = svc.show;
+  show.addEventListener("change", () => { svc.show = show.value; renderServices(); });
+  const wrap = makeTable("svc-body", [
+    { key: "display", label: t("Servicio"), sort: true },
+    { key: "state", label: t("Estado"), sort: true },
+    { key: "start", label: t("Inicio"), sort: true },
+    { key: "act", label: "" },
+  ], svc, () => renderServices());
+  wrap.id = "svc-wrap";
+  return el("section", { class: st.pcTab === "servicios" ? "" : "hidden", attrs: { id: "pc-svcs" } },
+    el("div", { class: "toolbar" }, search, show,
+      el("button", { class: "ghost", text: t("Actualizar"), icon: "refresh", attrs: { type: "button", id: "svc-refresh" }, on: { click: () => loadServices() } }),
+      el("span", { class: "count-note", attrs: { id: "svc-count" } })),
+    el("p", { class: "proc-status", attrs: { id: "svc-status", role: "status" } }),
+    el("p", { class: "error", attrs: { id: "svc-msg", role: "alert" } }),
+    wrap);
+}
+
+function servicesUnavailable(d) {
+  if (!d || d.revoked_at) return t("Esta PC no tiene ") + document.body.dataset.brand + t(" instalado.");
+  if (!d.online) return t("La PC no está en línea.");
+  if (cmpVersion(d.agent_version, INVENTORY_MIN_VERSION) < 0) {
+    return t("Actualiza el agente de esta PC a ") + INVENTORY_MIN_VERSION + t(" o mayor para ver los servicios (tiene ") + (d.agent_version || t("una versión vieja")) + ").";
+  }
+  return "";
+}
+
+async function loadServices() {
+  if (!$("pc-svcs")) return;
+  const d = deviceOf(st.pcId);
+  if (!d && !st.devices.length) return;
+  if (svc.dev !== (d && d.id)) { svc.list = null; svc.dev = d && d.id; svc.busy.clear(); }
+  const why = servicesUnavailable(d);
+  if (why) { svc.err = why; svc.list = null; renderServices(); return; }
+  if (svc.loading) return;
+  svc.loading = true;
+  renderServices();
+  try {
+    const list = await api("GET", "/api/devices/" + d.id + "/services");
+    if (svc.dev === d.id) { svc.list = list; svc.err = ""; }
+  } catch (e) {
+    if (svc.dev === d.id) svc.err = e.message;
+  } finally {
+    svc.loading = false;
+  }
+  renderServices();
+}
+
+function serviceRow(x, d) {
+  const busy = svc.busy.has(x.name);
+  const btn = (label, action, ic) => el("button", { class: "ghost sm", text: label, icon: ic, attrs: { type: "button", "data-action": action },
+    on: { click: () => serviceAction(x, action, d) } });
+  const act = el("td", { class: "actions" });
+  if (busy) act.append(el("span", { class: "muted small", text: t("En curso…") }));
+  else if (x.name.toLowerCase() === "openconnect") act.append(el("span", { class: "muted small", text: t("Es este programa") }));
+  else if (x.state === "running") act.append(btn(t("Reiniciar"), "restart", "refresh"), btn(t("Detener"), "stop", "player-stop"));
+  else if (x.state === "stopped" && x.start !== "disabled") act.append(btn(t("Iniciar"), "start", "plug-connected"));
+  return el("tr", { attrs: { "data-service": x.name } },
+    el("td", {}, el("span", { class: "name", text: x.display || x.name }), el("span", { class: "sub", text: x.name })),
+    el("td", {}, el("span", { class: "dot " + (x.state === "running" ? "online" : "") }), SVC_STATES[x.state] || x.state),
+    el("td", { text: SVC_STARTS[x.start] || x.start }),
+    act);
+}
+
+function renderServices() {
+  if (!$("svc-body")) return;
+  markSort($("svc-wrap"), svc);
+  const status = $("svc-status");
+  const list = svc.list;
+  status.classList.toggle("error", Boolean(svc.err));
+  if (!list) {
+    status.textContent = svc.err || (svc.loading ? t("Pidiendo la lista al equipo…") : "");
+    $("svc-count").textContent = "";
+    $("svc-body").replaceChildren(emptyRow(4, svc.err ? t("Sin lista de servicios.") : t("Cargando…")));
+    return;
+  }
+  const running = list.filter((x) => x.state === "running").length;
+  status.textContent = svc.err ? t("No se pudo actualizar: ") + svc.err : t("{0} servicios · {1} en ejecución", list.length, running) + (svc.loading ? t(" · actualizando…") : "");
+  const q = fold(svc.q.trim());
+  const shown = list.filter((x) => (svc.show === "all" || (svc.show === "running" ? x.state === "running" : x.state !== "running")) &&
+    (!q || fold(x.display).includes(q) || fold(x.name).includes(q)));
+  $("svc-count").textContent = shown.length !== list.length ? t("{0} de {1}", shown.length, list.length) : "";
+  const val = (x) => (svc.sort === "display" ? fold(x.display || x.name) : x[svc.sort]);
+  const d = deviceOf(st.pcId);
+  const rows = shown.slice().sort((a, b) => svc.dir * cmp(val(a), val(b)) || cmp(fold(a.display), fold(b.display))).map((x) => serviceRow(x, d));
+  $("svc-body").replaceChildren(...(rows.length ? rows : [emptyRow(4, t("Ningún servicio coincide."))]));
+}
+
+async function serviceAction(x, action, d) {
+  const verbs = { start: t("Iniciar"), stop: t("Detener"), restart: t("Reiniciar") };
+  if (action !== "start" && !confirm(t("¿{0} «{1}» en {2}?", verbs[action], x.display || x.name, d.hostname))) return;
+  const msg = $("svc-msg");
+  msg.textContent = "";
+  msg.classList.remove("info");
+  svc.busy.add(x.name);
+  renderServices();
+  try {
+    const r = await api("POST", "/api/devices/" + d.id + "/services", { name: x.name, action });
+    msg.textContent = t("«{0}»: {1}.", x.display || x.name, SVC_STATES[r.state] || r.state);
+    msg.classList.add("info");
+  } catch (e) {
+    msg.textContent = t("No se pudo {0} «{1}»: {2}", verbs[action].toLowerCase(), x.display || x.name, e.message);
+  } finally {
+    svc.busy.delete(x.name);
+  }
+  loadServices();
+}
+
+// ---------- Terminal remota de una PC (pestaña) ----------
+
+const TERMINAL_MIN_VERSION = "0.15.0";
+const TERM_MAX_CHARS = 1000000; // lo que se guarda en pantalla (lo viejo se descarta)
+const TERM_REASONS = {
+  console_closed: t("Terminal cerrada."),
+  exit: t("La terminal terminó."),
+  timeout: t("El equipo no respondió a tiempo."),
+  idle: t("Se cerró por inactividad (30 min sin uso)."),
+  device_offline: t("El equipo se desconectó."),
+  protocol_error: t("Se cerró por un error de comunicación."),
+  agent_error: t("El equipo no pudo abrir la terminal."),
+  server_shutdown: t("Se reinició el servidor."),
+};
+// ws: conexión abierta; dev: equipo; state: idle | connecting | ready | busy | closed.
+const term = { ws: null, dev: null, shell: "powershell", state: "idle", cwd: "", hist: [], hpos: 0, status: "" };
+
+function terminalSection() {
+  const shell = el("select", { attrs: { id: "term-shell", "aria-label": t("Terminal") } },
+    el("option", { text: "PowerShell", attrs: { value: "powershell" } }), el("option", { text: "CMD", attrs: { value: "cmd" } }));
+  shell.value = term.shell;
+  shell.addEventListener("change", () => { term.shell = shell.value; });
+  const input = el("input", { class: "term-input", attrs: { id: "term-input", type: "text", autocomplete: "off", spellcheck: "false",
+    "aria-label": t("Comando"), autocapitalize: "off" } });
+  input.addEventListener("keydown", termKey);
+  const screen = el("div", { class: "term-screen", attrs: { id: "term-screen", tabindex: "-1" } },
+    el("div", { class: "term-out", attrs: { id: "term-out", role: "log", "aria-live": "off" } }),
+    el("div", { class: "term-line" }, el("span", { class: "term-prompt", attrs: { id: "term-prompt" } }), input));
+  // Un clic en la pantalla (sin seleccionar texto) lleva al renglón de escribir.
+  screen.addEventListener("mouseup", () => { if (!String(window.getSelection())) input.focus(); });
+  return el("section", { class: st.pcTab === "terminal" ? "" : "hidden", attrs: { id: "pc-term" } },
+    el("div", { class: "toolbar" }, shell,
+      el("button", { class: "primary", text: t("Abrir terminal"), icon: "terminal-2", attrs: { type: "button", id: "term-open" }, on: { click: openTerminal } }),
+      el("button", { class: "ghost", text: t("Detener (Ctrl+C)"), icon: "player-stop", attrs: { type: "button", id: "term-stop" },
+        on: { click: () => termSend({ type: "interrupt" }) } }),
+      el("button", { class: "ghost", text: t("Limpiar"), attrs: { type: "button", id: "term-clear" }, on: { click: () => { $("term-out").replaceChildren(); $("term-input").focus(); } } }),
+      el("button", { class: "ghost", text: t("Cerrar"), icon: "x", attrs: { type: "button", id: "term-close" }, on: { click: () => closeTerminal() } }),
+      el("span", { class: "count-note", attrs: { id: "term-status", role: "status" } })),
+    el("p", { class: "muted small term-note", text: t("Corre en la PC como administrador de Windows (SYSTEM), sin que el cliente vea nada. ") +
+      t("Cada comando queda en la auditoría (la salida no). Un comando por línea; ↑ y ↓ repiten los anteriores.") }),
+    screen);
+}
+
+/** Por qué no se puede abrir la terminal en este equipo ("" = se puede). */
+function terminalUnavailable(d) {
+  if (!d || d.revoked_at) return t("Esta PC no tiene ") + document.body.dataset.brand + t(" instalado.");
+  if (!d.online) return t("La PC no está en línea.");
+  if (cmpVersion(d.agent_version, TERMINAL_MIN_VERSION) < 0) {
+    return t("Actualiza el agente de esta PC a ") + TERMINAL_MIN_VERSION + t(" o mayor para usar la terminal (tiene ") + (d.agent_version || t("una versión vieja")) + ").";
+  }
+  return "";
+}
+
+function termPrompt() {
+  if (!term.cwd) return "";
+  return term.shell === "cmd" ? term.cwd + ">" : "PS " + term.cwd + "> ";
+}
+
+/** Agrega texto a la pantalla (cls: clase del tramo) y baja hasta el final. */
+function termWrite(text, cls) {
+  const out = $("term-out");
+  if (!out || !text) return;
+  const screen = $("term-screen");
+  const atEnd = screen.scrollHeight - screen.scrollTop - screen.clientHeight < 40;
+  // CR solo (barras de progreso) no se dibuja; CRLF es un salto.
+  const clean = text.replace(/\r\n/g, "\n").replace(/\r/g, "");
+  const last = out.lastChild;
+  if (last && !cls && !last.className) last.textContent += clean;
+  else out.append(el("span", { class: cls || "", text: clean }));
+  let total = out.textContent.length;
+  while (total > TERM_MAX_CHARS && out.firstChild) {
+    total -= out.firstChild.textContent.length;
+    out.firstChild.remove();
+  }
+  if (atEnd) screen.scrollTop = screen.scrollHeight;
+}
+
+function renderTerminal() {
+  if (!$("pc-term")) return;
+  const d = deviceOf(st.pcId);
+  const open = term.ws !== null;
+  const why = open ? "" : terminalUnavailable(d);
+  $("term-open").classList.toggle("hidden", open);
+  $("term-open").disabled = Boolean(why);
+  $("term-shell").disabled = open;
+  $("term-stop").classList.toggle("hidden", !open);
+  $("term-stop").disabled = term.state !== "busy" && term.state !== "ready";
+  $("term-close").classList.toggle("hidden", !open);
+  $("term-input").disabled = !(term.state === "ready" || term.state === "busy");
+  $("term-prompt").textContent = term.state === "ready" ? termPrompt() : "";
+  $("term-status").textContent = why || term.status;
+}
+
+async function openTerminal() {
+  const d = deviceOf(st.pcId);
+  if (!d || terminalUnavailable(d) || term.ws) return;
+  term.dev = d.id;
+  term.cwd = "";
+  term.state = "connecting";
+  term.status = t("Abriendo la terminal en ") + d.hostname + "…";
+  term.ws = "pending";
+  renderTerminal();
+  let id;
+  try {
+    id = (await api("POST", "/api/devices/" + d.id + "/terminal", { shell: term.shell })).id;
+  } catch (e) {
+    term.ws = null;
+    term.state = "idle";
+    term.status = t("No se pudo abrir: ") + e.message;
+    renderTerminal();
+    return;
+  }
+  const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/terminal/" + encodeURIComponent(id));
+  term.ws = ws;
+  ws.onmessage = (ev) => {
+    let m;
+    try { m = JSON.parse(ev.data); } catch { return; }
+    if (term.ws !== ws) return;
+    switch (m.type) {
+      case "ready":
+        term.status = t("Conectada a ") + m.hostname + " (" + (m.shell === "cmd" ? "CMD" : "PowerShell") + ").";
+        termWrite(term.status + "\n", "term-info");
+        break;
+      case "output":
+        termWrite(m.data);
+        break;
+      case "prompt":
+        term.cwd = m.cwd;
+        term.state = "ready";
+        break;
+      case "exit":
+        termWrite(t("\n[La terminal terminó (código ") + m.code + t(").]\n"), "term-info");
+        break;
+      case "error":
+        termWrite("\n[" + tServer(m.message) + "]\n", "term-error");
+        break;
+      case "closed":
+        term.status = TERM_REASONS[m.reason] || t("Terminal cerrada.");
+        break;
+    }
+    renderTerminal();
+    if (m.type === "prompt" && document.activeElement !== $("term-input") && !String(window.getSelection())) $("term-input").focus();
+  };
+  ws.onclose = () => {
+    if (term.ws !== ws) return;
+    term.ws = null;
+    term.state = "closed";
+    if (!term.status || term.status.startsWith(t("Conectada a ")) || term.status.startsWith(t("Abriendo la terminal en "))) term.status = t("Terminal cerrada.");
+    termWrite("[" + term.status + "]\n", "term-info");
+    renderTerminal();
+  };
+}
+
+function termSend(m) {
+  if (term.ws && term.ws !== "pending" && term.ws.readyState === WebSocket.OPEN) term.ws.send(JSON.stringify(m));
+}
+
+function closeTerminal() {
+  const ws = term.ws;
+  if (!ws) return;
+  term.ws = null;
+  term.state = "closed";
+  term.status = t("Terminal cerrada.");
+  if (ws !== "pending") ws.close();
+  if ($("term-out")) termWrite(t("[Terminal cerrada.]\n"), "term-info");
+  renderTerminal();
+}
+
+function termKey(ev) {
+  const input = ev.target;
+  if (ev.key === "Enter") {
+    ev.preventDefault();
+    const cmd = input.value;
+    termWrite(termPrompt() + cmd + "\n", "term-cmd");
+    if (cmd.trim()) {
+      if (term.hist[term.hist.length - 1] !== cmd) term.hist.push(cmd);
+      if (term.hist.length > 200) term.hist.shift();
+    }
+    term.hpos = term.hist.length;
+    input.value = "";
+    term.state = "busy";
+    termSend({ type: "input", data: cmd });
+    renderTerminal();
+    input.focus();
+  } else if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
+    ev.preventDefault();
+    term.hpos = Math.max(0, Math.min(term.hist.length, term.hpos + (ev.key === "ArrowUp" ? -1 : 1)));
+    input.value = term.hist[term.hpos] || "";
+  } else if (ev.key === "c" && ev.ctrlKey && input.selectionStart === input.selectionEnd) {
+    ev.preventDefault();
+    termWrite(termPrompt() + input.value + "^C\n", "term-cmd");
+    input.value = "";
+    termSend({ type: "interrupt" });
+  } else if (ev.key === "l" && ev.ctrlKey) {
+    ev.preventDefault();
+    $("term-out").replaceChildren();
+  }
+}
+
 // ---------- Página: usuarios (solo administradores) ----------
 
-const ROLE_LABELS = { admin: "Administrador", technician: "Técnico" };
+const ROLE_LABELS = { admin: t("Administrador"), technician: t("Técnico") };
 const isAdmin = () => Boolean(st.me && st.me.role === "admin");
 
 function userStatus(u) {
-  if (u.disabled) return ["revoked", "Desactivado"];
+  if (u.disabled) return ["revoked", t("Desactivado")];
   if (u.temp_password) {
-    if (new Date(u.temp_until) <= new Date()) return ["", "Contraseña temporal vencida"];
-    return ["busy", "Pendiente: primer ingreso"];
+    if (new Date(u.temp_until) <= new Date()) return ["", t("Contraseña temporal vencida")];
+    return ["busy", t("Pendiente: primer ingreso")];
   }
-  return ["online", "Activo"];
+  return ["online", t("Activo")];
 }
 
 const pageUsuarios = {
   list: [],
   mount() {
-    setTitle("Usuarios", "Quién entra a la consola y con qué rol");
+    setTitle(t("Usuarios"), t("Quién entra a la consola y con qué rol"));
     if (!isAdmin()) {
-      $("page").replaceChildren(el("p", { class: "pc-hint", text: "Solo un administrador puede ver esta página." }));
+      $("page").replaceChildren(el("p", { class: "pc-hint", text: t("Solo un administrador puede ver esta página.") }));
       return;
     }
     const f = st.usr;
-    const search = el("input", { class: "search", attrs: { type: "search", placeholder: "Buscar usuario" } });
+    const search = el("input", { class: "search", attrs: { type: "search", placeholder: t("Buscar usuario") } });
     search.value = f.q;
     search.addEventListener("input", () => { f.q = search.value; pageUsuarios.render(); });
-    const add = el("button", { class: "primary", text: "Nuevo usuario", icon: "user-plus", attrs: { type: "button", id: "new-user" }, on: { click: () => openUserDialog(null) } });
+    const add = el("button", { class: "primary", text: t("Nuevo usuario"), icon: "user-plus", attrs: { type: "button", id: "new-user" }, on: { click: () => openUserDialog(null) } });
     const wrap = makeTable("users-body", [
-      { key: "name", label: "Usuario", sort: true },
-      { key: "role", label: "Rol", sort: true },
-      { key: "status", label: "Estado", sort: true },
-      { key: "seen", label: "Último ingreso", sort: true },
+      { key: "name", label: t("Usuario"), sort: true },
+      { key: "role", label: t("Rol"), sort: true },
+      { key: "status", label: t("Estado"), sort: true },
+      { key: "seen", label: t("Último ingreso"), sort: true },
       { key: "", label: "", cls: "actions" },
     ], f, () => pageUsuarios.render());
     wrap.id = "users-wrap";
@@ -1089,19 +1680,19 @@ const pageUsuarios = {
       const actions = el("td", { class: "actions" });
       if (!self) {
         actions.append(moreButton(() => [
-          ["Editar", () => openUserDialog(u)],
-          ["Restablecer acceso", () => resetUser(u)],
-          u.disabled ? ["Reactivar", () => setUserDisabled(u, false)] : ["Desactivar", () => setUserDisabled(u, true), "danger-text"],
+          [t("Editar"), () => openUserDialog(u)],
+          [t("Restablecer acceso"), () => resetUser(u)],
+          u.disabled ? [t("Reactivar"), () => setUserDisabled(u, false)] : [t("Desactivar"), () => setUserDisabled(u, true), "danger-text"],
         ]));
       }
       return el("tr", { class: u.disabled ? "revoked" : "", attrs: { "data-user": u.username } },
-        el("td", {}, el("div", { class: "name", text: (u.display_name || u.username) + (self ? " (tú)" : "") }),
+        el("td", {}, el("div", { class: "name", text: (u.display_name || u.username) + (self ? t(" (tú)") : "") }),
           el("div", { class: "sub", text: u.username })),
         el("td", { text: ROLE_LABELS[u.role] || u.role }),
         el("td", {}, el("span", { class: "dot " + cls }), label),
-        el("td", { text: u.last_login_at ? fmtSeen(u.last_login_at) : "nunca" }),
+        el("td", { text: u.last_login_at ? fmtSeen(u.last_login_at) : t("nunca") }),
         actions);
-    }) : [emptyRow(5, "No hay usuarios que coincidan.")]));
+    }) : [emptyRow(5, t("No hay usuarios que coincidan."))]));
   },
 };
 
@@ -1111,7 +1702,7 @@ function openUserDialog(u) {
   editingUser = u;
   const f = $("user-form");
   f.reset();
-  $("user-form-title").textContent = u ? "Editar usuario" : "Nuevo usuario";
+  $("user-form-title").textContent = u ? t("Editar usuario") : t("Nuevo usuario");
   f.username.value = u ? u.username : "";
   f.username.disabled = Boolean(u);
   f.display_name.value = u ? u.display_name : "";
@@ -1124,16 +1715,16 @@ function showTempPassword(r, title) {
   $("temp-title").textContent = title;
   $("temp-user").textContent = r.username;
   $("temp-password").textContent = r.temp_password;
-  $("temp-until").textContent = new Date(r.temp_until).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" });
+  $("temp-until").textContent = new Date(r.temp_until).toLocaleString(LANG, { dateStyle: "medium", timeStyle: "short" });
   $("dlg-temp").showModal();
 }
 
 $("temp-copy").addEventListener("click", async () => {
-  const text = `Consola: ${location.origin}\nUsuario: ${$("temp-user").textContent}\nContraseña temporal: ${$("temp-password").textContent}`;
+  const text = t("Consola: {0}\nUsuario: {1}\nContraseña temporal: {2}", location.origin, $("temp-user").textContent, $("temp-password").textContent);
   try {
     await navigator.clipboard.writeText(text);
-    setLabel($("temp-copy"), "Copiado", "check");
-    setTimeout(() => setLabel($("temp-copy"), "Copiar", "copy"), 1500);
+    setLabel($("temp-copy"), t("Copiado"), "check");
+    setTimeout(() => setLabel($("temp-copy"), t("Copiar"), "copy"), 1500);
   } catch { /* sin portapapeles: se copia a mano */ }
 });
 $("dlg-temp").addEventListener("close", () => { $("temp-password").textContent = ""; });
@@ -1149,7 +1740,7 @@ $("user-form").addEventListener("submit", async (ev) => {
     } else {
       const r = await api("POST", "/api/users", { ...body, username: f.username.value.trim().toLowerCase() });
       $("dlg-user").close();
-      showTempPassword(r, "Usuario creado");
+      showTempPassword(r, t("Usuario creado"));
     }
     pageUsuarios.update();
   } catch (e) {
@@ -1158,9 +1749,9 @@ $("user-form").addEventListener("submit", async (ev) => {
 });
 
 async function resetUser(u) {
-  if (!confirm(`¿Restablecer el acceso de ${u.display_name || u.username}? Se cierran sus sesiones, se borra su app de autenticación y recibe una contraseña temporal nueva.`)) return;
+  if (!confirm(t("¿Restablecer el acceso de {0}? Se cierran sus sesiones, se borra su app de autenticación y recibe una contraseña temporal nueva.", u.display_name || u.username))) return;
   try {
-    showTempPassword(await api("POST", "/api/users/" + u.id + "/reset"), "Acceso restablecido");
+    showTempPassword(await api("POST", "/api/users/" + u.id + "/reset"), t("Acceso restablecido"));
   } catch (e) {
     showMsg(e.message);
   }
@@ -1168,7 +1759,7 @@ async function resetUser(u) {
 }
 
 async function setUserDisabled(u, disabled) {
-  if (disabled && !confirm(`¿Desactivar a ${u.display_name || u.username}? Se cierran sus sesiones y no podrá entrar hasta que lo reactives.`)) return;
+  if (disabled && !confirm(t("¿Desactivar a {0}? Se cierran sus sesiones y no podrá entrar hasta que lo reactives.", u.display_name || u.username))) return;
   try {
     await api("POST", "/api/users/" + u.id + (disabled ? "/disable" : "/enable"));
   } catch (e) {
@@ -1212,15 +1803,15 @@ function credentialJSON(c) {
 
 /** Mensaje entendible cuando el navegador cancela o rechaza la passkey. */
 function passkeyError(e) {
-  if (e && e.name === "NotAllowedError") return "Se canceló o venció la passkey. Vuelve a intentarlo.";
-  if (e && e.name === "InvalidStateError") return "Esa passkey ya está registrada en tu cuenta.";
-  if (e && e.name === "SecurityError") return "Este navegador no permite passkeys en esta dirección (hace falta HTTPS).";
+  if (e && e.name === "NotAllowedError") return t("Se canceló o venció la passkey. Vuelve a intentarlo.");
+  if (e && e.name === "InvalidStateError") return t("Esa passkey ya está registrada en tu cuenta.");
+  if (e && e.name === "SecurityError") return t("Este navegador no permite passkeys en esta dirección (hace falta HTTPS).");
   return e && e.message ? e.message : String(e);
 }
 
 /** Registra una passkey nueva en la cuenta. password: la actual (vacía al configurar la cuenta). */
 async function registerPasskey(name, password) {
-  if (!hasWebAuthn()) throw new Error("Este navegador no admite passkeys.");
+  if (!hasWebAuthn()) throw new Error(t("Este navegador no admite passkeys."));
   const opts = await api("POST", "/api/account/passkeys/begin");
   let cred;
   try {
@@ -1236,7 +1827,7 @@ $("login-passkey").addEventListener("click", async () => {
   $("login-error").textContent = "";
   if (!f.username.reportValidity() || !f.password.reportValidity()) return;
   try {
-    if (!hasWebAuthn()) throw new Error("Este navegador no admite passkeys.");
+    if (!hasWebAuthn()) throw new Error(t("Este navegador no admite passkeys."));
     const ch = await api("POST", "/api/auth/passkey/begin", {
       username: f.username.value.trim().toLowerCase(), password: f.password.value,
     });
@@ -1279,28 +1870,35 @@ function cardMsg(id, text, ok) {
 
 const pageCuenta = {
   mount() {
-    setTitle("Mi cuenta", "");
+    setTitle(t("Mi cuenta"), "");
     const me = st.me;
     const info = el("dl", { class: "pc-info" }, ...[
-      ["Usuario", me.username], ["Nombre visible", me.display_name || me.username], ["Rol", ROLE_LABELS[me.role] || me.role],
+      [t("Usuario"), me.username], [t("Nombre visible"), me.display_name || me.username], [t("Rol"), ROLE_LABELS[me.role] || me.role],
     ].flatMap(([k, v]) => [el("div", {}, el("dt", { text: k }), el("dd", { text: v }))]));
+    // Idioma de la consola (se guarda en este navegador).
+    const langSel = el("select", { attrs: { id: "lang-select", "aria-label": t("Idioma") } },
+      el("option", { text: "Español", attrs: { value: "es", lang: "es" } }),
+      el("option", { text: "English", attrs: { value: "en", lang: "en" } }));
+    langSel.value = LANG;
+    langSel.addEventListener("change", () => setLang(langSel.value));
+    info.append(el("div", {}, el("dt", { text: t("Idioma") }), el("dd", {}, langSel)));
 
     // Contraseña.
     const pw = el("form", { class: "account-form", attrs: { id: "password-form" } },
-      el("h2", { class: "section-title", text: "Contraseña" }),
-      field("Contraseña actual", { name: "current", type: "password", autocomplete: "current-password", required: "" }),
-      field("Contraseña nueva (12 caracteres o más)", { name: "new", type: "password", autocomplete: "new-password", minlength: "12", required: "" }),
-      field("Repetir la contraseña nueva", { name: "new2", type: "password", autocomplete: "new-password", minlength: "12", required: "" }),
-      el("p", { class: "muted small", text: "Al cambiarla se cierran tus sesiones abiertas en otros navegadores." }),
-      el("button", { class: "primary", text: "Cambiar contraseña", icon: "lock", attrs: { type: "submit" } }),
+      el("h2", { class: "section-title", text: t("Contraseña") }),
+      field(t("Contraseña actual"), { name: "current", type: "password", autocomplete: "current-password", required: "" }),
+      field(t("Contraseña nueva (12 caracteres o más)"), { name: "new", type: "password", autocomplete: "new-password", minlength: "12", required: "" }),
+      field(t("Repetir la contraseña nueva"), { name: "new2", type: "password", autocomplete: "new-password", minlength: "12", required: "" }),
+      el("p", { class: "muted small", text: t("Al cambiarla se cierran tus sesiones abiertas en otros navegadores.") }),
+      el("button", { class: "primary", text: t("Cambiar contraseña"), icon: "lock", attrs: { type: "submit" } }),
       el("p", { class: "error", attrs: { id: "password-msg", role: "alert" } }));
     pw.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       try {
-        if (pw.new.value !== pw.new2.value) throw new Error("Las contraseñas nuevas no coinciden.");
+        if (pw.new.value !== pw.new2.value) throw new Error(t("Las contraseñas nuevas no coinciden."));
         await api("POST", "/api/account/password", { current: pw.current.value, new: pw.new.value });
         pw.reset();
-        cardMsg("password-msg", "Contraseña cambiada.", true);
+        cardMsg("password-msg", t("Contraseña cambiada."), true);
       } catch (e) {
         cardMsg("password-msg", e.message);
       }
@@ -1308,21 +1906,21 @@ const pageCuenta = {
 
     // App de autenticación (TOTP).
     const tf = el("form", { class: "account-form", attrs: { id: "totp-form" } },
-      el("h2", { class: "section-title", text: "App de autenticación" }),
+      el("h2", { class: "section-title", text: t("App de autenticación") }),
       el("p", { class: "muted small", attrs: { id: "totp-state" } }),
       el("div", { class: "card-actions" },
-        el("button", { class: "ghost", text: "Cambiar de app", icon: "device-mobile", attrs: { type: "button", id: "totp-begin" } }),
-        el("button", { class: "ghost danger-text", text: "Quitar app", icon: "trash", attrs: { type: "button", id: "totp-remove" } })),
+        el("button", { class: "ghost", text: t("Cambiar de app"), icon: "device-mobile", attrs: { type: "button", id: "totp-begin" } }),
+        el("button", { class: "ghost danger-text", text: t("Quitar app"), icon: "trash", attrs: { type: "button", id: "totp-remove" } })),
       el("div", { class: "hidden", attrs: { id: "totp-fields" } },
-        el("p", { class: "small", text: "Escanea este código con la app nueva:" }),
-        el("img", { class: "totp-qr hidden", attrs: { id: "totp-qr", alt: "Código QR para la app de autenticación" } }),
-        el("p", { class: "muted small", text: "Si no puedes escanearlo, usa «Ingresar una clave de configuración» con esta clave:" }),
+        el("p", { class: "small", text: t("Escanea este código con la app nueva:") }),
+        el("img", { class: "totp-qr hidden", attrs: { id: "totp-qr", alt: t("Código QR para la app de autenticación") } }),
+        el("p", { class: "muted small", text: t("Si no puedes escanearlo, usa «Ingresar una clave de configuración» con esta clave:") }),
         el("p", { class: "setup-secret" }, el("code", { attrs: { id: "totp-secret" } })),
-        el("p", { class: "muted small" }, "Tipo: basada en tiempo. ", el("a", { text: "Abrir en la app", attrs: { id: "totp-uri", href: "#" } })),
-        field("Código de 6 dígitos de la app nueva", { name: "totp", inputmode: "numeric", autocomplete: "one-time-code", pattern: "[0-9]{6}", maxlength: "6" })),
+        el("p", { class: "muted small" }, t("Tipo: basada en tiempo. "), el("a", { text: t("Abrir en la app"), attrs: { id: "totp-uri", href: "#" } })),
+        field(t("Código de 6 dígitos de la app nueva"), { name: "totp", inputmode: "numeric", autocomplete: "one-time-code", pattern: "[0-9]{6}", maxlength: "6" })),
       el("div", { class: "hidden", attrs: { id: "totp-confirm" } },
-        field("Tu contraseña", { name: "password", type: "password", autocomplete: "current-password" }),
-        el("button", { class: "primary", text: "Confirmar", attrs: { type: "submit", id: "totp-submit" } })),
+        field(t("Tu contraseña"), { name: "password", type: "password", autocomplete: "current-password" }),
+        el("button", { class: "primary", text: t("Confirmar"), attrs: { type: "submit", id: "totp-submit" } })),
       el("p", { class: "error", attrs: { id: "totp-msg", role: "alert" } }));
     let totpMode = "";
     const totpReset = () => {
@@ -1337,7 +1935,7 @@ const pageCuenta = {
         totpMode = "replace";
         $("totp-fields").classList.remove("hidden");
         $("totp-confirm").classList.remove("hidden");
-        $("totp-submit").textContent = "Guardar app nueva";
+        $("totp-submit").textContent = t("Guardar app nueva");
         tf.totp.required = true;
         tf.password.required = true;
         tf.totp.focus();
@@ -1349,7 +1947,7 @@ const pageCuenta = {
       totpMode = "remove";
       $("totp-fields").classList.add("hidden");
       $("totp-confirm").classList.remove("hidden");
-      $("totp-submit").textContent = "Quitar la app";
+      $("totp-submit").textContent = t("Quitar la app");
       tf.totp.required = false;
       tf.password.required = true;
       tf.password.focus();
@@ -1359,10 +1957,10 @@ const pageCuenta = {
       try {
         if (totpMode === "remove") {
           await api("POST", "/api/account/totp/remove", { password: tf.password.value });
-          cardMsg("totp-msg", "App de autenticación quitada: entras con tu passkey.", true);
+          cardMsg("totp-msg", t("App de autenticación quitada: entras con tu passkey."), true);
         } else {
           await api("POST", "/api/account/totp", { password: tf.password.value, totp: tf.totp.value.trim() });
-          cardMsg("totp-msg", "App de autenticación guardada.", true);
+          cardMsg("totp-msg", t("App de autenticación guardada."), true);
         }
         st.me = await api("GET", "/api/me");
         totpReset();
@@ -1374,18 +1972,18 @@ const pageCuenta = {
     // Passkeys.
     const pf = el("form", { class: "account-form", attrs: { id: "passkey-form" } },
       el("h2", { class: "section-title", text: "Passkeys" }),
-      el("p", { class: "muted small", text: "Windows Hello, Touch ID o una llave de seguridad. Sirven en lugar del código de la app: entras con tu contraseña y la passkey." }),
+      el("p", { class: "muted small", text: t("Windows Hello, Touch ID o una llave de seguridad. Sirven en lugar del código de la app: entras con tu contraseña y la passkey.") }),
       el("ul", { class: "passkey-list", attrs: { id: "passkey-list" } }),
-      field("Nombre de la passkey nueva", { name: "name", maxlength: "40", placeholder: "Ej.: YubiKey azul, Hello de la notebook" }),
-      field("Tu contraseña", { name: "password", type: "password", autocomplete: "current-password", required: "" }),
-      el("button", { class: "primary", text: "Agregar passkey", icon: "key", attrs: { type: "submit" } }),
+      field(t("Nombre de la passkey nueva"), { name: "name", maxlength: "40", placeholder: t("Ej.: YubiKey azul, Hello de la notebook") }),
+      field(t("Tu contraseña"), { name: "password", type: "password", autocomplete: "current-password", required: "" }),
+      el("button", { class: "primary", text: t("Agregar passkey"), icon: "key", attrs: { type: "submit" } }),
       el("p", { class: "error", attrs: { id: "passkey-msg", role: "alert" } }));
     pf.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       try {
         await registerPasskey(pf.name.value.trim(), pf.password.value);
         pf.reset();
-        cardMsg("passkey-msg", "Passkey agregada.", true);
+        cardMsg("passkey-msg", t("Passkey agregada."), true);
         st.me = await api("GET", "/api/me");
         pageCuenta.factors();
       } catch (e) {
@@ -1405,9 +2003,9 @@ const pageCuenta = {
   async factors() {
     const me = st.me;
     $("totp-state").textContent = me.has_totp
-      ? "Tienes una app de autenticación. Si cambias de teléfono o de app, registra la nueva: la anterior deja de servir."
-      : "No tienes app de autenticación: entras con tu passkey. Puedes agregar una app como respaldo.";
-    $("totp-begin").textContent = me.has_totp ? "Cambiar de app" : "Agregar app";
+      ? t("Tienes una app de autenticación. Si cambias de teléfono o de app, registra la nueva: la anterior deja de servir.")
+      : t("No tienes app de autenticación: entras con tu passkey. Puedes agregar una app como respaldo.");
+    $("totp-begin").textContent = me.has_totp ? t("Cambiar de app") : t("Agregar app");
     // Solo se puede quitar el TOTP si queda una passkey.
     $("totp-remove").classList.toggle("hidden", !me.has_totp || !me.passkeys);
     let list = [];
@@ -1420,19 +2018,19 @@ const pageCuenta = {
     const last = !me.has_totp && list.length === 1;
     $("passkey-list").replaceChildren(...(list.length ? list.map((p) => el("li", {},
       el("div", {}, el("div", { class: "name", text: p.name }),
-        el("div", { class: "sub", text: "Agregada " + fmtSeen(p.created_at) + " · " + (p.last_used_at ? "usada " + fmtSeen(p.last_used_at) : "sin usar") })),
+        el("div", { class: "sub", text: t("Agregada ") + fmtSeen(p.created_at) + " · " + (p.last_used_at ? t("usada ") + fmtSeen(p.last_used_at) : t("sin usar")) })),
       el("button", {
-        class: "ghost sm", text: "Quitar", title: last ? "Es tu único segundo factor" : "",
+        class: "ghost sm", text: t("Quitar"), title: last ? t("Es tu único segundo factor") : "",
         attrs: Object.assign({ type: "button" }, last ? { disabled: "" } : {}),
         on: { click: () => pageCuenta.removePasskey(p) },
-      }))) : [el("li", { class: "muted small", text: "Todavía no tienes passkeys." })]));
+      }))) : [el("li", { class: "muted small", text: t("Todavía no tienes passkeys.") })]));
   },
   async removePasskey(p) {
-    if (!confirm(`¿Quitar la passkey «${p.name}»? Ya no podrás entrar con ella.`)) return;
+    if (!confirm(t("¿Quitar la passkey «{0}»? Ya no podrás entrar con ella.", p.name))) return;
     try {
       await api("DELETE", "/api/account/passkeys/" + p.id);
       st.me = await api("GET", "/api/me");
-      cardMsg("passkey-msg", "Passkey quitada.", true);
+      cardMsg("passkey-msg", t("Passkey quitada."), true);
     } catch (e) {
       cardMsg("passkey-msg", e.message);
     }
@@ -1472,7 +2070,7 @@ $("account-setup-form").addEventListener("submit", async (ev) => {
   const f = ev.target;
   $("as-error").textContent = "";
   try {
-    if (f.password.value !== f.password2.value) throw new Error("Las contraseñas no coinciden.");
+    if (f.password.value !== f.password2.value) throw new Error(t("Las contraseñas no coinciden."));
     await api("POST", "/api/account/setup", { password: f.password.value, totp: f.totp.value.trim() });
     f.reset();
     $("view-account-setup").classList.add("hidden");
@@ -1485,7 +2083,7 @@ $("account-setup-form").addEventListener("submit", async (ev) => {
 $("as-passkey").addEventListener("click", async () => {
   $("as-error").textContent = "";
   try {
-    await registerPasskey("Passkey", "");
+    await registerPasskey(t("Passkey"), "");
     $("as-totp").classList.add("hidden");
     $("as-passkey-ok").classList.remove("hidden");
     $("account-setup-form").totp.required = false;
@@ -1509,16 +2107,16 @@ const fmtMB = (n) => (n / 1048576).toLocaleString(undefined, { maximumFractionDi
 
 /** Revisa la imagen antes de subirla (los mismos límites que aplica el servidor). */
 async function checkBrandImage(file, lim) {
-  if (!IMAGE_TYPES.includes(file.type)) throw new Error("La imagen debe ser PNG, JPG o WebP.");
+  if (!IMAGE_TYPES.includes(file.type)) throw new Error(t("La imagen debe ser PNG, JPG o WebP."));
   if (file.size > lim.max_bytes) {
-    throw new Error(`La imagen pesa ${fmtMB(file.size)} y el máximo es ${fmtMB(lim.max_bytes)}. Redúcela o guárdala como JPG o WebP.`);
+    throw new Error(t("La imagen pesa {0} y el máximo es {1}. Redúcela o guárdala como JPG o WebP.", fmtMB(file.size), fmtMB(lim.max_bytes)));
   }
   let bmp = null;
   try { bmp = await createImageBitmap(file); } catch { return; } // el servidor la revisa igual
   const w = bmp.width, h = bmp.height;
   bmp.close();
   if (w > lim.max_side || h > lim.max_side) {
-    throw new Error(`La imagen mide ${w} × ${h} píxeles y el máximo es ${lim.max_side} por lado.`);
+    throw new Error(t("La imagen mide {0} × {1} píxeles y el máximo es {2} por lado.", w, h, lim.max_side));
   }
 }
 
@@ -1530,9 +2128,9 @@ async function uploadBrandImage(kind, file, lim) {
   });
   let data = null;
   try { data = await res.json(); } catch { data = null; }
-  if (res.status === 401) { showLogin(); throw new Error("Tu sesión venció. Vuelve a entrar."); }
-  if (res.status === 413) throw new Error(`La imagen es demasiado grande: el máximo es ${fmtMB(lim.max_bytes)}.`);
-  if (!res.ok) throw new Error((data && data.error) || ("error " + res.status));
+  if (res.status === 401) { showLogin(); throw new Error(t("Tu sesión venció. Vuelve a entrar.")); }
+  if (res.status === 413) throw new Error(t("La imagen es demasiado grande: el máximo es {0}.", fmtMB(lim.max_bytes)));
+  if (!res.ok) throw new Error(tServer(data && data.error) || ("error " + res.status));
   return data;
 }
 
@@ -1544,7 +2142,7 @@ function colorField(label, name, value, placeholder) {
   pick.value = value || placeholder || "#ffffff";
   pick.addEventListener("input", () => { text.value = pick.value; });
   text.addEventListener("input", () => { if (/^#[0-9a-fA-F]{6}$/.test(text.value)) pick.value = text.value; });
-  const reset = el("button", { class: "link", text: "Por defecto", attrs: { type: "button" },
+  const reset = el("button", { class: "link", text: t("Por defecto"), attrs: { type: "button" },
     on: { click: () => { text.value = ""; pick.value = placeholder || "#ffffff"; } } });
   return el("label", {}, label, el("span", { class: "color-field" }, pick, text, reset));
 }
@@ -1554,34 +2152,34 @@ function imageCard(kind, title, hint, url, lim) {
   const input = el("input", { attrs: { type: "file", accept: IMAGE_TYPES.join(","), hidden: "", id: kind + "-file" } });
   const preview = url
     ? el("img", { class: "brand-preview " + kind, attrs: { src: url, alt: "" } })
-    : el("p", { class: "muted small", text: kind === "logo" ? "Sin logo: se usan las iniciales del nombre." : "Sin imagen de fondo." });
+    : el("p", { class: "muted small", text: kind === "logo" ? t("Sin logo: se usan las iniciales del nombre.") : t("Sin imagen de fondo.") });
   const msg = el("p", { class: "error", attrs: { id: kind + "-msg", role: "alert" } });
   input.addEventListener("change", async () => {
     if (!input.files.length) return;
     try {
       msg.textContent = "";
       await uploadBrandImage(kind, input.files[0], lim);
-      brandSaved(kind === "logo" ? "Logo guardado." : "Fondo guardado.");
+      brandSaved(kind === "logo" ? t("Logo guardado.") : t("Fondo guardado."));
     } catch (e) {
       msg.textContent = e.message;
     }
     input.value = "";
   });
   const actions = el("div", { class: "card-actions" },
-    el("button", { class: "ghost", text: url ? "Cambiar…" : "Subir…", icon: "upload", attrs: { type: "button", id: kind + "-upload" }, on: { click: () => input.click() } }));
+    el("button", { class: "ghost", text: url ? t("Cambiar…") : t("Subir…"), icon: "upload", attrs: { type: "button", id: kind + "-upload" }, on: { click: () => input.click() } }));
   if (url) {
-    actions.append(el("button", { class: "ghost danger-text", text: "Quitar", icon: "trash", attrs: { type: "button", id: kind + "-remove" },
+    actions.append(el("button", { class: "ghost danger-text", text: t("Quitar"), icon: "trash", attrs: { type: "button", id: kind + "-remove" },
       on: { click: async () => {
         try {
           await api("DELETE", "/api/brand/" + kind);
-          brandSaved(kind === "logo" ? "Logo quitado." : "Fondo quitado.");
+          brandSaved(kind === "logo" ? t("Logo quitado.") : t("Fondo quitado."));
         } catch (e) { msg.textContent = e.message; }
       } } }));
   }
   const side = kind === "logo" ? lim.logo_side : lim.background_side;
   const limits = el("p", { class: "limits-note", attrs: { id: kind + "-limits" } }, icon("info-circle"),
-    el("span", { text: `PNG, JPG o WebP de hasta ${fmtMB(lim.max_bytes)} y ${lim.max_side} × ${lim.max_side} píxeles. ` +
-      `Se reduce a ${side} píxeles por lado como máximo.` }));
+    el("span", { text: t("PNG, JPG o WebP de hasta {0} y {1} × {2} píxeles. ", fmtMB(lim.max_bytes), lim.max_side, lim.max_side) +
+      t("Se reduce a {0} píxeles por lado como máximo.", side) }));
   return el("div", { class: "card brand-card" }, el("h2", { class: "section-title", text: title }),
     el("p", { class: "muted small", text: hint }), limits, preview, actions, input, msg);
 }
@@ -1594,9 +2192,9 @@ function brandSaved(text) {
 
 const pageMarca = {
   async mount() {
-    setTitle("Marca", "Nombre, logo y colores que ven tus clientes y tus técnicos");
+    setTitle(t("Marca"), t("Nombre, logo y colores que ven tus clientes y tus técnicos"));
     if (!isAdmin()) {
-      $("page").replaceChildren(el("p", { class: "pc-hint", text: "Solo un administrador puede ver esta página." }));
+      $("page").replaceChildren(el("p", { class: "pc-hint", text: t("Solo un administrador puede ver esta página.") }));
       return;
     }
     let b;
@@ -1618,23 +2216,23 @@ const pageMarca = {
     credit.checked = !b.hide_credit;
 
     const form = el("form", { class: "card brand-form", attrs: { id: "brand-form" } },
-      el("h2", { class: "section-title", text: "Nombre y colores" }),
-      textField("Nombre del producto", "name", b.name, d.name, 40),
+      el("h2", { class: "section-title", text: t("Nombre y colores") }),
+      textField(t("Nombre del producto"), "name", b.name, d.name, 40),
       el("p", { class: "muted small", attrs: { id: "brand-exe" } }),
-      colorField("Color principal (botones y enlaces)", "color", b.color, d.color),
-      el("label", { class: "check" }, credit, " Mostrar «con tecnología de Open Connect» (solo con marca propia)"),
-      el("h2", { class: "section-title", text: "Página de ayuda" }),
-      textField("Título", "help_title", b.help_title, d.help_title, 60),
-      el("label", {}, "Texto de bienvenida", intro),
-      textField("Pie de página", "help_footer", b.help_footer, d.help_footer, 120),
-      colorField("Color de fondo", "bg_color", b.bg_color, "#f5f7f9"),
+      colorField(t("Color principal (botones y enlaces)"), "color", b.color, d.color),
+      el("label", { class: "check" }, credit, t(" Mostrar «con tecnología de Open Connect» (solo con marca propia)")),
+      el("h2", { class: "section-title", text: t("Página de ayuda") }),
+      textField(t("Título"), "help_title", b.help_title, d.help_title, 60),
+      el("label", {}, t("Texto de bienvenida"), intro),
+      textField(t("Pie de página"), "help_footer", b.help_footer, d.help_footer, 120),
+      colorField(t("Color de fondo"), "bg_color", b.bg_color, "#f5f7f9"),
       el("div", { class: "card-actions" },
-        el("button", { class: "primary", text: "Guardar", attrs: { type: "submit" } }),
-        el("a", { class: "ghost button-link", text: "Ver la página de ayuda ↗", attrs: { href: b.public_url + "/", target: "_blank", rel: "noopener" } })),
+        el("button", { class: "primary", text: t("Guardar"), attrs: { type: "submit" } }),
+        el("a", { class: "ghost button-link", text: t("Ver la página de ayuda ↗"), attrs: { href: b.public_url + "/", target: "_blank", rel: "noopener" } })),
       el("p", { class: "error", attrs: { id: "brand-msg", role: "alert" } }));
     const exeNote = () => {
-      $("brand-exe").textContent = "Lo ven tus clientes en la ayuda, junto al reloj y en Aplicaciones. Programa que descargan: " +
-        b.exe_name + (form.name.value.trim() !== (b.name || "") ? " (cambia al guardar)." : ".");
+      $("brand-exe").textContent = t("Lo ven tus clientes en la ayuda, junto al reloj y en Aplicaciones. Programa que descargan: ") +
+        b.exe_name + (form.name.value.trim() !== (b.name || "") ? t(" (cambia al guardar).") : ".");
     };
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
@@ -1645,7 +2243,7 @@ const pageMarca = {
       };
       try {
         await api("PUT", "/api/brand", body);
-        brandSaved("Marca guardada. Las PCs instaladas reciben el nombre nuevo al conectarse.");
+        brandSaved(t("Marca guardada. Las PCs instaladas reciben el nombre nuevo al conectarse."));
       } catch (e) {
         $("brand-msg").textContent = e.message;
       }
@@ -1654,8 +2252,8 @@ const pageMarca = {
     $("page").replaceChildren(el("div", { class: "brand-cols" },
       form,
       el("div", { class: "brand-side" },
-        imageCard("logo", "Logo", "Idealmente cuadrado o apaisado y con fondo transparente. También es el ícono del programa en las PCs de tus clientes (junto al reloj y en Aplicaciones).", b.logo_url, b.limits),
-        imageCard("background", "Imagen de fondo de la ayuda", "Se ajusta a la ventana. Si hay imagen, tapa el color de fondo.", b.background_url, b.limits))));
+        imageCard("logo", t("Logo"), t("Idealmente cuadrado o apaisado y con fondo transparente. También es el ícono del programa en las PCs de tus clientes (junto al reloj y en Aplicaciones)."), b.logo_url, b.limits),
+        imageCard("background", t("Imagen de fondo de la ayuda"), t("Se ajusta a la ventana. Si hay imagen, tapa el color de fondo."), b.background_url, b.limits))));
     form.name.addEventListener("input", exeNote);
     exeNote();
   },
@@ -1677,7 +2275,7 @@ const WEBHOOK_KINDS = [
   ["slack", "Slack"],
   ["teams", "Microsoft Teams"],
   ["discord", "Discord"],
-  ["json", "JSON genérico"],
+  ["json", t("JSON genérico")],
 ];
 const kindLabel = (k) => (WEBHOOK_KINDS.find(([v]) => v === k) || [k, k])[1];
 
@@ -1690,56 +2288,71 @@ function kindSelect(name, value) {
 /** Estado del último envío de un webhook. */
 function webhookStatus(w) {
   if (w.last_error) {
-    const t = "Falló " + fmtSeen(w.last_error_at) + ": " + w.last_error;
-    return el("span", { class: "danger-text webhook-error", text: t, title: t });
+    const msg = t("Falló ") + fmtSeen(w.last_error_at) + ": " + tServer(w.last_error);
+    return el("span", { class: "danger-text webhook-error", text: msg, title: msg });
   }
-  if (w.last_ok_at) return el("span", {}, el("span", { class: "dot online" }), "Entregado " + fmtSeen(w.last_ok_at));
-  return el("span", { class: "muted", text: "Todavía sin envíos" });
+  if (w.last_ok_at) return el("span", {}, el("span", { class: "dot online" }), t("Entregado ") + fmtSeen(w.last_ok_at));
+  return el("span", { class: "muted", text: t("Todavía sin envíos") });
 }
 
-const WEBHOOK_HELP = "Slack: Aplicaciones › Incoming Webhooks. Teams: en el canal, Flujos de trabajo › «Publicar en un canal cuando se recibe una solicitud de webhook». Discord: Configuración del canal › Integraciones › Webhooks. JSON genérico: un POST con {event, product, title, text, at, data}.";
+const WEBHOOK_HELP = t("Slack: Aplicaciones › Incoming Webhooks. Teams: en el canal, Flujos de trabajo › «Publicar en un canal cuando se recibe una solicitud de webhook». Discord: Configuración del canal › Integraciones › Webhooks. JSON genérico: un POST con {event, product, title, text, at, data}.");
+
+/** Selector del idioma de los avisos de un webhook (los nombres van en su idioma). */
+function noticeLangSelect(value, onChange, name = "notice_lang") {
+  const s = el("select", { attrs: { name, "aria-label": t("Idioma de los avisos") } },
+    el("option", { text: "Español", attrs: { value: "es", lang: "es" } }),
+    el("option", { text: "English", attrs: { value: "en", lang: "en" } }));
+  s.value = value === "en" ? "en" : "es";
+  if (onChange) s.addEventListener("change", () => onChange(s.value));
+  return s;
+}
 
 const pageAvisos = {
   mount() {
-    setTitle("Avisos", "Webhooks que reciben los avisos de seguridad");
+    setTitle(t("Avisos"), t("Webhooks que reciben los avisos de seguridad"));
     if (!isAdmin()) {
-      $("page").replaceChildren(el("p", { class: "pc-hint", text: "Solo un administrador puede ver esta página." }));
+      $("page").replaceChildren(el("p", { class: "pc-hint", text: t("Solo un administrador puede ver esta página.") }));
       return;
     }
     const form = el("form", { class: "card account-form", attrs: { id: "webhook-form" } },
-      el("h2", { class: "section-title", text: "Agregar un webhook" }),
-      el("label", {}, "Nombre", el("input", { attrs: { name: "name", maxlength: "60", required: "", placeholder: "Ej.: Canal de seguridad" } })),
-      el("label", {}, "Tipo", kindSelect("kind")),
-      el("label", {}, "Dirección del webhook", el("input", { attrs: { name: "url", type: "url", required: "", placeholder: "https://…", autocomplete: "off", spellcheck: "false" } })),
+      el("h2", { class: "section-title", text: t("Agregar un webhook") }),
+      el("label", {}, t("Nombre"), el("input", { attrs: { name: "name", maxlength: "60", required: "", placeholder: t("Ej.: Canal de seguridad") } })),
+      el("label", {}, t("Tipo"), kindSelect("kind")),
+      el("label", {}, t("Dirección del webhook"), el("input", { attrs: { name: "url", type: "url", required: "", placeholder: "https://…", autocomplete: "off", spellcheck: "false" } })),
+      el("label", {}, t("Idioma de los avisos"), noticeLangSelect(LANG)),
       el("p", { class: "muted small", text: WEBHOOK_HELP }),
-      el("button", { class: "primary", text: "Agregar", icon: "plus", attrs: { type: "submit" } }),
+      el("button", { class: "primary", text: t("Agregar"), icon: "plus", attrs: { type: "submit" } }),
       el("p", { class: "error", attrs: { id: "webhook-msg", role: "alert" } }));
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       try {
-        await api("POST", "/api/webhooks", { name: form.name.value.trim(), kind: form.kind.value, url: form.url.value.trim() });
+        await api("POST", "/api/webhooks", { name: form.name.value.trim(), kind: form.kind.value, url: form.url.value.trim(),
+          lang: form.notice_lang.value });
         form.reset();
-        cardMsg("webhook-msg", "Webhook agregado. Usa «Probar» para ver que llegue.", true);
+        form.notice_lang.value = LANG;
+        cardMsg("webhook-msg", t("Webhook agregado. Usa «Probar» para ver que llegue."), true);
         pageAvisos.update();
       } catch (e) {
         cardMsg("webhook-msg", e.message);
       }
     });
     const wrap = makeTable("webhooks-body", [
-      { key: "name", label: "Nombre" }, { key: "kind", label: "Tipo" }, { key: "dest", label: "Destino" },
-      { key: "status", label: "Último envío" }, { key: "", label: "", cls: "actions" },
+      { key: "name", label: t("Nombre") }, { key: "kind", label: t("Tipo") }, { key: "dest", label: t("Destino") },
+      { key: "lang", label: t("Idioma") }, { key: "status", label: t("Último envío") }, { key: "", label: "", cls: "actions" },
     ], {}, () => {});
     wrap.id = "webhooks-wrap";
     const events = el("div", { class: "card" },
-      el("h2", { class: "section-title", text: "Qué se avisa" }),
+      el("h2", { class: "section-title", text: t("Qué se avisa") }),
       el("ul", { class: "plain-list" },
-        el("li", { text: "Inicio de sesión nuevo: un usuario entra con un navegador o desde una red que no había usado (también le llega a su propio webhook, si cargó uno en Mi cuenta)." }),
-        el("li", { text: "Equipo inscrito, equipo revocado y PC eliminada." }),
-        el("li", { text: "Usuarios: alta, cambio de rol o nombre, desactivar, reactivar y restablecer acceso." })));
+        el("li", { text: t("Inicio de sesión nuevo: un usuario entra con un navegador o desde una red que no había usado (también le llega a su propio webhook, si cargó uno en Mi cuenta).") }),
+        el("li", { text: t("Equipo inscrito, equipo revocado y PC eliminada.") }),
+        el("li", { text: t("Usuarios: alta, cambio de rol o nombre, desactivar, reactivar y restablecer acceso.") }),
+        el("li", { text: t("Respaldos: uno que falla y una restauración.") })),
+      el("p", { class: "muted small", text: t("Cada webhook recibe los avisos en su idioma: se elige al agregarlo y se cambia en la lista.") }));
     $("page").replaceChildren(wrap, el("div", { class: "account-cols avisos-cols" }, form, events));
     pageAvisos.update();
   },
-  async update() {
+  async update(force) {
     if (!isAdmin() || !$("webhooks-body")) return;
     let list;
     try {
@@ -1748,27 +2361,43 @@ const pageAvisos = {
       showMsg(e.message);
       return;
     }
-    $("webhooks-body").replaceChildren(...(list.length ? list.map((w) => el("tr", { attrs: { "data-webhook": w.name } },
+    // El sondeo pasa por acá cada pocos segundos: sin cambios no se redibuja, para no
+    // cerrar un selector de idioma abierto.
+    const body = $("webhooks-body");
+    const key = JSON.stringify(list);
+    if (!body || (!force && body.drawnKey === key)) return;
+    body.drawnKey = key;
+    body.replaceChildren(...(list.length ? list.map((w) => el("tr", { attrs: { "data-webhook": w.name } },
       el("td", { class: "name", text: w.name }),
       el("td", { text: kindLabel(w.kind) }),
       el("td", { class: "muted", text: w.url_hint }),
+      el("td", {}, noticeLangSelect(w.lang, (lang) => pageAvisos.setLang(w, lang))),
       el("td", {}, webhookStatus(w)),
       el("td", { class: "actions" },
-        el("button", { class: "ghost sm", text: "Probar", icon: "send", attrs: { type: "button" }, on: { click: () => pageAvisos.test(w) } }),
-        el("button", { class: "ghost sm danger-text", text: "Quitar", icon: "trash", attrs: { type: "button" }, on: { click: () => pageAvisos.remove(w) } })))) :
-      [emptyRow(5, "Todavía no hay webhooks: los avisos no se mandan a ningún lado.")]));
+        el("button", { class: "ghost sm", text: t("Probar"), icon: "send", attrs: { type: "button" }, on: { click: () => pageAvisos.test(w) } }),
+        el("button", { class: "ghost sm danger-text", text: t("Quitar"), icon: "trash", attrs: { type: "button" }, on: { click: () => pageAvisos.remove(w) } })))) :
+      [emptyRow(6, t("Todavía no hay webhooks: los avisos no se mandan a ningún lado."))]));
+  },
+  async setLang(w, lang) {
+    try {
+      await api("PUT", "/api/webhooks/" + w.id + "/lang", { lang });
+      showMsg(t("«{0}» recibe los avisos en {1}.", w.name, lang === "en" ? t("inglés") : t("español")), "info");
+    } catch (e) {
+      showMsg(e.message);
+    }
+    pageAvisos.update(true);
   },
   async test(w) {
     try {
       await api("POST", "/api/webhooks/" + w.id + "/test");
-      showMsg(`Aviso de prueba entregado a «${w.name}».`, "info");
+      showMsg(t("Aviso de prueba entregado a «{0}».", w.name), "info");
     } catch (e) {
       showMsg(e.message);
     }
     pageAvisos.update();
   },
   async remove(w) {
-    if (!confirm(`¿Quitar el webhook «${w.name}»? Dejará de recibir avisos.`)) return;
+    if (!confirm(t("¿Quitar el webhook «{0}»? Dejará de recibir avisos.", w.name))) return;
     try {
       await api("DELETE", "/api/webhooks/" + w.id);
     } catch (e) {
@@ -1781,12 +2410,13 @@ const pageAvisos = {
 /** Tarjeta «Mis avisos» de Mi cuenta: el webhook propio (inicios de sesión nuevos). */
 function myWebhookCard() {
   const f = el("form", { class: "account-form", attrs: { id: "mywebhook-form" } },
-    el("h2", { class: "section-title", text: "Mis avisos" }),
-    el("p", { class: "muted small", text: "Si alguien entra con tu cuenta desde un navegador o una red que no usaste, te avisamos a este webhook (por ejemplo, un canal tuyo de Slack o Discord)." }),
+    el("h2", { class: "section-title", text: t("Mis avisos") }),
+    el("p", { class: "muted small", text: t("Si alguien entra con tu cuenta desde un navegador o una red que no usaste, te avisamos a este webhook (por ejemplo, un canal tuyo de Slack o Discord).") }),
     el("div", { attrs: { id: "mywebhook-current" } }),
-    el("label", {}, "Tipo", kindSelect("kind")),
-    el("label", {}, "Dirección del webhook", el("input", { attrs: { name: "url", type: "url", required: "", placeholder: "https://…", autocomplete: "off", spellcheck: "false" } })),
-    el("button", { class: "primary", text: "Guardar", attrs: { type: "submit" } }),
+    el("label", {}, t("Tipo"), kindSelect("kind")),
+    el("label", {}, t("Dirección del webhook"), el("input", { attrs: { name: "url", type: "url", required: "", placeholder: "https://…", autocomplete: "off", spellcheck: "false" } })),
+    el("label", {}, t("Idioma de los avisos"), noticeLangSelect(LANG)),
+    el("button", { class: "primary", text: t("Guardar"), attrs: { type: "submit" } }),
     el("p", { class: "error", attrs: { id: "mywebhook-msg", role: "alert" } }));
   const load = async () => {
     let w = null;
@@ -1794,19 +2424,25 @@ function myWebhookCard() {
     const cur = $("mywebhook-current");
     if (!cur) return;
     if (!w) {
-      cur.replaceChildren(el("p", { class: "small", text: "No tienes un webhook propio." }));
+      cur.replaceChildren(el("p", { class: "small", text: t("No tienes un webhook propio.") }));
       return;
     }
+    f.notice_lang.value = w.lang === "en" ? "en" : "es";
     cur.replaceChildren(el("p", { class: "small" }, el("strong", { text: kindLabel(w.kind) }), " · ", w.url_hint),
+      el("label", {}, t("Idioma de los avisos"), noticeLangSelect(w.lang, async (lang) => {
+        try { await api("PUT", "/api/account/webhook/lang", { lang }); cardMsg("mywebhook-msg", t("Guardado."), true); }
+        catch (e) { cardMsg("mywebhook-msg", e.message); }
+        load();
+      }, "current_lang")),
       el("p", { class: "small" }, webhookStatus(w)),
       el("div", { class: "card-actions" },
-        el("button", { class: "ghost sm", text: "Probar", icon: "send", attrs: { type: "button", id: "mywebhook-test" }, on: { click: async () => {
-          try { await api("POST", "/api/account/webhook/test"); cardMsg("mywebhook-msg", "Aviso de prueba entregado.", true); }
+        el("button", { class: "ghost sm", text: t("Probar"), icon: "send", attrs: { type: "button", id: "mywebhook-test" }, on: { click: async () => {
+          try { await api("POST", "/api/account/webhook/test"); cardMsg("mywebhook-msg", t("Aviso de prueba entregado."), true); }
           catch (e) { cardMsg("mywebhook-msg", e.message); }
           load();
         } } }),
-        el("button", { class: "ghost sm danger-text", text: "Quitar", icon: "trash", attrs: { type: "button" }, on: { click: async () => {
-          try { await api("DELETE", "/api/account/webhook"); cardMsg("mywebhook-msg", "Webhook quitado.", true); }
+        el("button", { class: "ghost sm danger-text", text: t("Quitar"), icon: "trash", attrs: { type: "button" }, on: { click: async () => {
+          try { await api("DELETE", "/api/account/webhook"); cardMsg("mywebhook-msg", t("Webhook quitado."), true); }
           catch (e) { cardMsg("mywebhook-msg", e.message); }
           load();
         } } })));
@@ -1814,9 +2450,9 @@ function myWebhookCard() {
   f.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     try {
-      await api("PUT", "/api/account/webhook", { kind: f.kind.value, url: f.url.value.trim() });
+      await api("PUT", "/api/account/webhook", { kind: f.kind.value, url: f.url.value.trim(), lang: f.notice_lang.value });
       f.url.value = "";
-      cardMsg("mywebhook-msg", "Webhook guardado. Usa «Probar» para ver que llegue.", true);
+      cardMsg("mywebhook-msg", t("Webhook guardado. Usa «Probar» para ver que llegue."), true);
       load();
     } catch (e) {
       cardMsg("mywebhook-msg", e.message);
@@ -1826,13 +2462,235 @@ function myWebhookCard() {
   return el("div", { class: "card" }, f);
 }
 
+// ---------- Página: respaldos (solo administradores) ----------
+
+const BK_KINDS = [["local", t("Carpeta del servidor")], ["smb", t("Carpeta de red (Windows / Samba)")], ["ftp", t("FTP o FTPS")],
+  ["sftp", "SFTP"], ["s3", t("S3 (Amazon, Backblaze, Wasabi, MinIO…)")]];
+// Campos de cada destino: [nombre, etiqueta, tipo, ayuda].
+const BK_FIELDS = {
+  local: [],
+  smb: [["host", t("Servidor"), "text", t("Nombre o IP del equipo con la carpeta compartida")], ["port", t("Puerto"), "number", "445"],
+    ["share", t("Recurso compartido"), "text", t("Ej.: Respaldos")], ["dir", t("Carpeta dentro del recurso"), "text", t("Ej.: open-connect")],
+    ["domain", t("Dominio (opcional)"), "text", ""], ["user", t("Usuario"), "text", ""], ["password", t("Contraseña"), "password", ""]],
+  ftp: [["host", t("Servidor"), "text", ""], ["port", t("Puerto"), "number", "21"], ["tls", t("Usar TLS (FTPS explícito)"), "checkbox", ""],
+    ["user", t("Usuario"), "text", ""], ["password", t("Contraseña"), "password", ""], ["dir", t("Carpeta"), "text", t("Ej.: respaldos/open-connect")]],
+  sftp: [["host", t("Servidor"), "text", ""], ["port", t("Puerto"), "number", "22"], ["user", t("Usuario"), "text", ""],
+    ["password", t("Contraseña"), "password", ""], ["dir", t("Carpeta"), "text", t("Ej.: respaldos/open-connect")],
+    ["host_key", t("Clave del servidor (se confirma al probar)"), "readonly", ""]],
+  s3: [["endpoint", "Endpoint", "text", t("Ej.: https://s3.us-east-1.amazonaws.com")], ["region", t("Región"), "text", t("Ej.: us-east-1")],
+    ["bucket", "Bucket", "text", ""], ["prefix", t("Prefijo (carpeta)"), "text", t("Ej.: open-connect")],
+    ["access_key", t("Access key"), "text", ""], ["secret_key", t("Secret key"), "password", ""],
+    ["path_style", t("Direcciones con el bucket en la ruta (MinIO y otros)"), "checkbox", ""]],
+};
+const utcOffsetHours = () => -new Date().getTimezoneOffset() / 60;
+const localHour = (utc) => (((utc + utcOffsetHours()) % 24) + 24) % 24;
+const utcHour = (local) => (((local - utcOffsetHours()) % 24) + 24) % 24;
+
+const pageRespaldos = {
+  cfg: null,
+  async mount() {
+    setTitle(t("Respaldos"), t("Copias cifradas de la base y las claves del servidor, y cómo restaurarlas"));
+    if (!isAdmin()) {
+      $("page").replaceChildren(el("p", { class: "pc-hint", text: t("Solo un administrador puede ver esta página.") }));
+      return;
+    }
+    try {
+      this.cfg = await api("GET", "/api/backups/settings");
+    } catch (e) {
+      showMsg(e.message);
+      return;
+    }
+    const c = this.cfg;
+    const kind = el("select", { attrs: { name: "kind", id: "bk-kind" } }, ...BK_KINDS.map(([v, t]) => {
+      const o = el("option", { text: t, attrs: { value: v } });
+      if (v === "local" && !c.local_dir) o.disabled = true;
+      return o;
+    }));
+    kind.value = c.dest.kind || "local";
+    const fields = el("div", { class: "bk-fields", attrs: { id: "bk-fields" } });
+    const drawFields = () => {
+      const k = kind.value;
+      fields.replaceChildren(...BK_FIELDS[k].map(([name, label, type, help]) => {
+        if (type === "checkbox") {
+          const cb = el("input", { attrs: { type: "checkbox", name } });
+          cb.checked = Boolean(c.dest.kind === k && c.dest[name]);
+          return el("label", { class: "check-row" }, cb, label);
+        }
+        const inp = el("input", { attrs: { name, type: type === "readonly" ? "text" : type, autocomplete: "off" } });
+        if (type === "readonly") inp.readOnly = true;
+        if (type === "password") inp.placeholder = c.dest.kind === k && c.has_dest_password ? t("(sin cambios)") : "";
+        else if (c.dest.kind === k && c.dest[name]) inp.value = String(c.dest[name]);
+        if (help && type !== "password") inp.placeholder = inp.placeholder || help;
+        return el("label", {}, label, inp);
+      }));
+      if (k === "local") fields.append(el("p", { class: "muted small", text: t("Se guardan en la carpeta de respaldos del servidor. Conviene además copiarlos a otro lugar: si se pierde el servidor, se pierden con él.") }));
+    };
+    kind.addEventListener("change", drawFields);
+    drawFields();
+    const enabled = el("input", { attrs: { type: "checkbox", name: "enabled" } });
+    enabled.checked = c.enabled;
+    const hour = el("select", { attrs: { name: "hour" } }, ...Array.from({ length: 24 }, (_, h) =>
+      el("option", { text: String(h).padStart(2, "0") + ":00", attrs: { value: String(h) } })));
+    hour.value = String(localHour(c.hour));
+    const keep = el("input", { attrs: { type: "number", name: "keep", min: "1", max: "365", required: "" } });
+    keep.value = String(c.keep);
+    const pw = el("input", { attrs: { type: "password", name: "backup_password", autocomplete: "new-password", minlength: "12",
+      placeholder: c.has_password ? t("(sin cambios)") : t("12 caracteres o más") } });
+    const form = el("form", { class: "card account-form bk-form", attrs: { id: "bk-form" } },
+      el("h2", { class: "section-title", text: t("Dónde se guardan") }),
+      el("label", {}, t("Destino"), kind), fields,
+      el("h2", { class: "section-title", text: t("Cuándo y cuántos") }),
+      el("label", { class: "check-row" }, enabled, t("Respaldo automático todos los días")),
+      el("label", {}, t("Hora (la de tu equipo)"), hour),
+      el("label", {}, t("Respaldos que se guardan (los más viejos se borran)"), keep),
+      el("h2", { class: "section-title", text: t("Contraseña de los respaldos") }),
+      el("label", {}, t("Contraseña"), pw),
+      el("p", { class: "muted small", text: t("Cifra cada respaldo. Guárdala fuera de este servidor: sin ella no se puede restaurar.") }),
+      el("div", { class: "card-actions" },
+        el("button", { class: "primary", text: t("Guardar"), attrs: { type: "submit" } }),
+        el("button", { class: "ghost", text: t("Probar conexión"), attrs: { type: "button", id: "bk-test" }, on: { click: () => this.test() } })),
+      el("p", { class: "error", attrs: { id: "bk-msg", role: "alert" } }));
+    form.addEventListener("submit", (ev) => { ev.preventDefault(); this.save(); });
+
+    const list = el("div", { class: "card", attrs: { id: "bk-list" } });
+    const upFile = el("input", { attrs: { type: "file", id: "bk-file", accept: ".ocbak" } });
+    const restore = el("form", { class: "card account-form", attrs: { id: "bk-restore" } },
+      el("h2", { class: "section-title", text: t("Restaurar") }),
+      el("p", { class: "small", text: t("Reemplaza todo lo de este servidor (PCs, sesiones, usuarios, auditoría, ajustes) por lo del respaldo y lo reinicia. Las sesiones abiertas se cortan.") }),
+      el("label", {}, t("Respaldo"), el("select", { attrs: { id: "bk-pick" } })),
+      el("label", {}, t("…o un archivo .ocbak de tu equipo"), upFile),
+      el("label", {}, t("Contraseña del respaldo"), el("input", { attrs: { type: "password", id: "bk-rpw", autocomplete: "off", required: "" } })),
+      el("label", { class: "check-row" }, el("input", { attrs: { type: "checkbox", id: "bk-sure", required: "" } }),
+        t("Entiendo que se reemplaza todo lo que hay ahora")),
+      el("button", { class: "danger", text: t("Restaurar"), attrs: { type: "submit" } }),
+      el("p", { class: "muted small", text: t("Desde aquí solo se restauran respaldos de este mismo servidor. Para pasar a un servidor nuevo, usa el comando del servidor (ver la documentación de instalación).") }),
+      el("p", { class: "error", attrs: { id: "bk-rmsg", role: "alert" } }));
+    restore.addEventListener("submit", (ev) => { ev.preventDefault(); this.restore(); });
+    $("page").replaceChildren(el("div", { class: "account-cols" }, form, el("div", {}, list, restore)));
+    this.drawList();
+  },
+  update() { /* formulario: no se redibuja con el sondeo */ },
+
+  formData() {
+    const f = $("bk-form");
+    const k = f.kind.value;
+    const dest = { kind: k };
+    for (const [name, , type] of BK_FIELDS[k]) {
+      const inp = f.querySelector(`[name="${name}"]`);
+      if (type === "checkbox") dest[name] = inp.checked;
+      else if (type === "number") dest[name] = inp.value ? Number(inp.value) : 0;
+      else if (inp.value) dest[name] = inp.value;
+    }
+    return { enabled: f.enabled.checked, hour: utcHour(Number(f.hour.value)), keep: Number(f.keep.value), dest,
+      password: f.backup_password.value || undefined };
+  },
+
+  async test() {
+    const data = this.formData();
+    try {
+      const r = await api("POST", "/api/backups/test", data);
+      cardMsg("bk-msg", t("Conexión correcta: hay {0} respaldo(s) en el destino.", r.count), true);
+    } catch (e) {
+      // SFTP: la primera vez hay que confirmar la clave del servidor.
+      const fp = e.data && e.data.fingerprint;
+      if (fp && confirm(t("La clave del servidor SFTP es:\n\n{0}\n\n¿Es la de tu servidor? (compárala con la que muestra el administrador del servidor)", fp))) {
+        $("bk-form").querySelector('[name="host_key"]').value = fp;
+        return this.test();
+      }
+      cardMsg("bk-msg", e.message);
+    }
+  },
+
+  async save() {
+    try {
+      this.cfg = await api("PUT", "/api/backups/settings", this.formData());
+      $("bk-form").backup_password.value = "";
+      $("bk-form").backup_password.placeholder = this.cfg.has_password ? t("(sin cambios)") : t("12 caracteres o más");
+      cardMsg("bk-msg", t("Guardado."), true);
+      this.drawList();
+    } catch (e) {
+      cardMsg("bk-msg", e.message);
+    }
+  },
+
+  async drawList() {
+    const box = $("bk-list");
+    if (!box) return;
+    const s = this.cfg.state;
+    const head = el("h2", { class: "section-title" }, el("span", { text: t("Respaldos guardados") }),
+      el("button", { class: "ghost sm", text: t("Respaldar ahora"), icon: "database", attrs: { type: "button", id: "bk-run" }, on: { click: () => this.run() } }));
+    const last = s ? el("p", { class: "small " + (s.ok ? "" : "error"), attrs: { id: "bk-last" },
+      text: t("Último: ") + fmtSeen(s.last_run) + (s.automatic ? t(" (automático)") : "") + " — " +
+        (s.ok ? t("bien, ") + fmtBytes(s.size) : t("falló: ") + tServer(s.error)) }) : el("p", { class: "muted small", text: t("Todavía no se hizo ninguno.") });
+    const body = el("tbody", { attrs: { id: "bk-body" } });
+    box.replaceChildren(head, last, el("div", { class: "table-wrap" }, el("table", { class: "grid" },
+      el("thead", {}, el("tr", {}, el("th", { text: t("Fecha") }), el("th", { text: t("Tamaño") }), el("th", { class: "actions" }))), body)));
+    const pick = $("bk-pick");
+    if (!this.cfg.configured) {
+      body.replaceChildren(emptyRow(3, t("Configura y guarda el destino para ver los respaldos.")));
+      return;
+    }
+    let items = [];
+    try {
+      items = await api("GET", "/api/backups");
+    } catch (e) {
+      body.replaceChildren(emptyRow(3, e.message));
+      return;
+    }
+    body.replaceChildren(...(items.length ? items.map((b) => el("tr", { attrs: { "data-name": b.name } },
+      el("td", {}, el("span", { text: fmtSeen(b.time) }), el("span", { class: "sub", text: b.name })),
+      el("td", { text: fmtBytes(b.size) }),
+      el("td", { class: "actions" }, el("a", { class: "button ghost sm", text: t("Descargar"), attrs: { href: "/api/backups/file/" + encodeURIComponent(b.name), download: b.name } }))))
+      : [emptyRow(3, t("No hay respaldos en el destino."))]));
+    if (pick) pick.replaceChildren(el("option", { text: t("— elige uno —"), attrs: { value: "" } }),
+      ...items.map((b) => el("option", { text: fmtSeen(b.time) + " · " + fmtBytes(b.size), attrs: { value: b.name } })));
+  },
+
+  async run() {
+    const btn = $("bk-run");
+    btn.disabled = true;
+    btn.textContent = t("Respaldando…");
+    try {
+      const r = await api("POST", "/api/backups/run");
+      this.cfg.state = r;
+    } catch (e) {
+      this.cfg = await api("GET", "/api/backups/settings").catch(() => this.cfg);
+      showMsg(t("El respaldo falló: ") + e.message);
+    }
+    this.drawList();
+  },
+
+  async restore() {
+    const name = $("bk-pick").value, file = $("bk-file").files[0], password = $("bk-rpw").value;
+    if (!name && !file) { cardMsg("bk-rmsg", t("Elige un respaldo o un archivo.")); return; }
+    if (!confirm(t("¿Restaurar? Se reemplaza todo lo de este servidor y se reinicia."))) return;
+    cardMsg("bk-rmsg", t("Restaurando…"), true);
+    try {
+      if (file) {
+        const fd = new FormData();
+        fd.append("file", file);
+        fd.append("password", password);
+        const res = await fetch("/api/backups/restore", { method: "POST", body: fd, credentials: "same-origin" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(tServer(data.error) || "error " + res.status);
+      } else {
+        await api("POST", "/api/backups/restore", { name, password });
+      }
+      cardMsg("bk-rmsg", t("Restaurado. El servidor se está reiniciando: vuelve a entrar en unos segundos."), true);
+      setTimeout(() => location.reload(), 6000);
+    } catch (e) {
+      cardMsg("bk-rmsg", e.message);
+    }
+  },
+};
+
 // ---------- Página: seguridad (solo administradores) ----------
 
 const pageSeguridad = {
   async mount() {
-    setTitle("Seguridad", "Cierre por inactividad y redes que pueden abrir la consola");
+    setTitle(t("Seguridad"), t("Cierre por inactividad y redes que pueden abrir la consola"));
     if (!isAdmin()) {
-      $("page").replaceChildren(el("p", { class: "pc-hint", text: "Solo un administrador puede ver esta página." }));
+      $("page").replaceChildren(el("p", { class: "pc-hint", text: t("Solo un administrador puede ver esta página.") }));
       return;
     }
     let s;
@@ -1845,21 +2703,21 @@ const pageSeguridad = {
     const idleIn = el("input", { attrs: { name: "idle_minutes", type: "number", min: "1", max: "720", required: "" } });
     idleIn.value = String(s.idle_minutes);
     const nets = el("textarea", { attrs: { name: "console_networks", rows: "6", spellcheck: "false",
-      placeholder: "Una por línea, por ejemplo:\n203.0.113.10\n198.51.100.0/24\n10.0.0.0/8" } });
+      placeholder: t("Una por línea, por ejemplo:\n203.0.113.10\n198.51.100.0/24\n10.0.0.0/8") } });
     nets.value = s.console_networks.join("\n");
     const form = el("form", { class: "card account-form security-form", attrs: { id: "security-form" } },
-      el("h2", { class: "section-title", text: "Cierre por inactividad" }),
-      el("label", {}, "Minutos sin actividad hasta cerrar la sesión", idleIn),
-      el("p", { class: "muted small", text: "Cuenta como actividad usar la consola o tener una sesión de control abierta. Un minuto antes se avisa." }),
-      el("h2", { class: "section-title", text: "Redes que pueden abrir la consola" }),
-      el("label", {}, "Redes o IPs permitidas (vacío = cualquier red)", nets),
-      el("p", { class: "small" }, "Tu IP actual: ", el("code", { text: s.your_ip, attrs: { id: "your-ip" } }),
-        ". No se puede guardar una lista que la deje afuera."),
+      el("h2", { class: "section-title", text: t("Cierre por inactividad") }),
+      el("label", {}, t("Minutos sin actividad hasta cerrar la sesión"), idleIn),
+      el("p", { class: "muted small", text: t("Cuenta como actividad usar la consola o tener una sesión de control abierta. Un minuto antes se avisa.") }),
+      el("h2", { class: "section-title", text: t("Redes que pueden abrir la consola") }),
+      el("label", {}, t("Redes o IPs permitidas (vacío = cualquier red)"), nets),
+      el("p", { class: "small" }, t("Tu IP actual: "), el("code", { text: s.your_ip, attrs: { id: "your-ip" } }),
+        t(". No se puede guardar una lista que la deje afuera.")),
       s.server_networks.length
-        ? el("p", { class: "muted small", text: "Además, el servidor solo permite (CONSOLE_ALLOWED_CIDRS): " + s.server_networks.join(", ") + "." })
+        ? el("p", { class: "muted small", text: t("Además, el servidor solo permite (CONSOLE_ALLOWED_CIDRS): ") + s.server_networks.join(", ") + "." })
         : null,
-      el("p", { class: "muted small", text: "La página de ayuda y los equipos no se ven afectados. Si alguien queda afuera, en el servidor: open-connect-admin clear-console-networks (o server admin clear-console-networks en Docker)." }),
-      el("button", { class: "primary", text: "Guardar", attrs: { type: "submit" } }),
+      el("p", { class: "muted small", text: t("La página de ayuda y los equipos no se ven afectados. Si alguien queda afuera, en el servidor: open-connect-admin clear-console-networks (o server admin clear-console-networks en Docker).") }),
+      el("button", { class: "primary", text: t("Guardar"), attrs: { type: "submit" } }),
       el("p", { class: "error", attrs: { id: "security-msg", role: "alert" } }));
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
@@ -1870,7 +2728,7 @@ const pageSeguridad = {
         });
         nets.value = r.console_networks.join("\n");
         st.me.idle_minutes = r.idle_minutes;
-        cardMsg("security-msg", "Guardado.", true);
+        cardMsg("security-msg", t("Guardado."), true);
       } catch (e) {
         cardMsg("security-msg", e.message);
       }
@@ -1881,7 +2739,8 @@ const pageSeguridad = {
 };
 
 const PAGES = { panel: pagePanel, equipos: pageEquipos, sesiones: pageSesiones, empresas: pageEmpresas, pc: pagePC,
-  usuarios: pageUsuarios, cuenta: pageCuenta, marca: pageMarca, avisos: pageAvisos, seguridad: pageSeguridad };
+  usuarios: pageUsuarios, cuenta: pageCuenta, marca: pageMarca, avisos: pageAvisos, seguridad: pageSeguridad,
+  respaldos: pageRespaldos };
 
 // ---------- Acciones sobre equipos ----------
 
@@ -1898,7 +2757,7 @@ async function connectDevice(d) {
 async function updateDevice(d) {
   try {
     await api("POST", "/api/devices/" + encodeURIComponent(d.id) + "/update");
-    showMsg(`Actualizando ${d.client_name} a la versión ${st.latest}: vuelve en línea en unos segundos.`, "info");
+    showMsg(t("Actualizando {0} a la versión {1}: vuelve en línea en unos segundos.", d.client_name, st.latest), "info");
   } catch (e) {
     showMsg(e.message);
   }
@@ -1906,7 +2765,7 @@ async function updateDevice(d) {
 }
 
 async function revokeDevice(d) {
-  if (!confirm(`¿Revocar ${d.client_name}? Ya no podrás conectarte hasta reinstalarlo.`)) return;
+  if (!confirm(t("¿Revocar {0}? Ya no podrás conectarte hasta reinstalarlo.", d.client_name))) return;
   try {
     await api("POST", "/api/devices/" + encodeURIComponent(d.id) + "/revoke");
   } catch (e) {
@@ -1916,7 +2775,7 @@ async function revokeDevice(d) {
 }
 
 async function endSession(id) {
-  if (!confirm("¿Terminar la sesión?")) return;
+  if (!confirm(t("¿Terminar la sesión?"))) return;
   try { await api("POST", "/api/sessions/" + encodeURIComponent(id) + "/end"); } catch (e) { alert(e.message); }
   refresh();
 }
@@ -1966,8 +2825,8 @@ $("code-copy").addEventListener("click", async () => {
   if (!st.newCode) return;
   try {
     await navigator.clipboard.writeText(st.newCode.code);
-    setLabel($("code-copy"), "Copiado", "check");
-    setTimeout(() => setLabel($("code-copy"), "Copiar", "copy"), 1500);
+    setLabel($("code-copy"), t("Copiado"), "check");
+    setTimeout(() => setLabel($("code-copy"), t("Copiar"), "copy"), 1500);
   } catch { /* sin portapapeles */ }
 });
 
@@ -1978,7 +2837,7 @@ $("code-copy").addEventListener("click", async () => {
 
 function fillSessionCompany(name) {
   const sel = $("session-company");
-  sel.replaceChildren(el("option", { text: "— Sin empresa —", attrs: { value: "" } }),
+  sel.replaceChildren(el("option", { text: t("— Sin empresa —"), attrs: { value: "" } }),
     ...st.companies.map((c) => el("option", { text: c.name, attrs: { value: String(c.id) } })));
   const k = companyByName(name);
   sel.value = k ? String(k.id) : "";
@@ -1988,7 +2847,7 @@ function fillClientSelect(selectedId) {
   const k = st.companies.find((c) => String(c.id) === $("session-company").value);
   const name = k ? k.name : "";
   const sel = $("session-client");
-  sel.replaceChildren(el("option", { text: "— PC nueva (al instalar, con su nombre de Windows) —", attrs: { value: "" } }),
+  sel.replaceChildren(el("option", { text: t("— PC nueva (al instalar, con su nombre de Windows) —"), attrs: { value: "" } }),
     ...st.clients.filter((c) => (c.company || "") === name).sort((a, b) => fold(a.name).localeCompare(fold(b.name)))
       .map((c) => el("option", { text: c.name, attrs: { value: String(c.id) } })));
   sel.value = selectedId ? String(selectedId) : "";
@@ -2031,7 +2890,7 @@ $("session-form").addEventListener("submit", async (ev) => {
   try {
     const s = await api("POST", "/api/sessions", body);
     $("dlg-session").close();
-    showNewCode(s, pc ? pc.name : k ? k.name : "tu cliente");
+    showNewCode(s, pc ? pc.name : k ? k.name : t("tu cliente"));
     // Ir a la PC de la sesión (o a Sesiones) para verla en la lista.
     location.hash = body.client_id ? "#/pc/" + body.client_id : "#/sesiones";
     refresh();
@@ -2051,7 +2910,7 @@ function openCompanyDialog(company, onDone) {
   companyDone = onDone || null;
   const f = $("company-form");
   f.reset();
-  $("company-form-title").textContent = company ? "Renombrar empresa" : "Nueva empresa";
+  $("company-form-title").textContent = company ? t("Renombrar empresa") : t("Nueva empresa");
   f.name.value = company ? company.name : "";
   $("company-error").textContent = "";
   $("dlg-company").showModal();
@@ -2075,7 +2934,7 @@ $("company-form").addEventListener("submit", async (ev) => {
     }
     st.companies = await api("GET", "/api/companies");
     if (companyDone) companyDone(k);
-    else if (!editingCompany) showMsg(`Empresa «${k.name}» creada. Para sumarle equipos usa «Nueva sesión» o «Asignar equipos».`, "info");
+    else if (!editingCompany) showMsg(t("Empresa «{0}» creada. Para sumarle equipos usa «Nueva sesión» o «Asignar equipos».", k.name), "info");
     refresh();
   } catch (e) {
     $("company-error").textContent = e.message;
@@ -2085,15 +2944,15 @@ $("company-form").addEventListener("submit", async (ev) => {
 async function deleteCompany(k) {
   const pcs = st.clients.filter((c) => c.company === k.name).length;
   if (pcs) {
-    showMsg(`«${k.name}» todavía tiene ${pcs === 1 ? "1 PC" : pcs + " PCs"}: muévelas a otra empresa o elimínalas antes de borrarla.`);
+    showMsg(t("«{0}» todavía tiene {1}: muévelas a otra empresa o elimínalas antes de borrarla.", k.name, pcs === 1 ? "1 PC" : pcs + " PCs"));
     return;
   }
-  if (!confirm(`¿Borrar la empresa «${k.name}»? No tiene PCs; su historial de sesiones se conserva.`)) return;
+  if (!confirm(t("¿Borrar la empresa «{0}»? No tiene PCs; su historial de sesiones se conserva.", k.name))) return;
   try {
     await api("DELETE", "/api/companies/" + k.id);
     if (st.dev.company === k.name) st.dev.company = "*";
     if (st.ses.company === k.name) st.ses.company = "*";
-    showMsg(`Empresa «${k.name}» borrada.`, "info");
+    showMsg(t("Empresa «{0}» borrada.", k.name), "info");
   } catch (e) {
     showMsg(e.message);
   }
@@ -2107,9 +2966,9 @@ let movingIds = [];
 /** ids: PCs a mover; what: cómo nombrarlas; from: su empresa actual ("" sin empresa, null varias). */
 function openMoveDialog(ids, what, from) {
   movingIds = ids;
-  $("move-what").textContent = (ids.length === 1 ? "PC: " : "") + what + (from === null ? "" : " · ahora en " + (from || "Sin empresa"));
+  $("move-what").textContent = (ids.length === 1 ? t("PC: ") : "") + what + (from === null ? "" : t(" · ahora en ") + (from || t("Sin empresa")));
   const sel = $("move-company");
-  sel.replaceChildren(el("option", { text: "— Sin empresa —", attrs: { value: "" } }),
+  sel.replaceChildren(el("option", { text: t("— Sin empresa —"), attrs: { value: "" } }),
     ...st.companies.map((c) => el("option", { text: c.name, attrs: { value: String(c.id) } })));
   const k = from ? companyByName(from) : null;
   sel.value = k ? String(k.id) : "";
@@ -2125,7 +2984,7 @@ $("move-form").addEventListener("submit", async (ev) => {
     await api("POST", "/api/clients/move", { client_ids: movingIds, company_id: v ? Number(v) : null });
     $("dlg-move").close();
     st.dev.sel.clear();
-    showMsg((movingIds.length === 1 ? "PC movida" : movingIds.length + " PCs movidas") + " a " + (k ? "«" + k.name + "»" : "Sin empresa") + ".", "info");
+    showMsg((movingIds.length === 1 ? t("PC movida") : movingIds.length + t(" PCs movidas")) + t(" a ") + (k ? "«" + k.name + "»" : t("Sin empresa")) + ".", "info");
     refresh();
   } catch (e) {
     $("move-error").textContent = e.message;
@@ -2138,7 +2997,7 @@ let assigningTo = null;
 
 function openAssignDialog(k) {
   assigningTo = k;
-  $("assign-title").textContent = "Asignar equipos a «" + k.name + "»";
+  $("assign-title").textContent = t("Asignar equipos a «") + k.name + "»";
   const free = st.clients.filter((c) => !c.company).sort((a, b) => fold(a.name).localeCompare(fold(b.name)));
   $("assign-list").replaceChildren(...(free.length ? free.map((c) => {
     const d = deviceOf(c.id);
@@ -2147,7 +3006,7 @@ function openAssignDialog(k) {
     return el("label", { class: "check assign-item" }, box,
       el("span", { class: "name", text: c.name }),
       el("span", { class: "sub" }, el("span", { class: "dot " + cls }), label + (d && d.hostname !== c.name ? " · " + d.hostname : "")));
-  }) : [el("p", { class: "muted", text: "No hay equipos sin empresa." })]));
+  }) : [el("p", { class: "muted", text: t("No hay equipos sin empresa.") })]));
   $("assign-submit").disabled = free.length === 0;
   $("assign-error").textContent = "";
   $("dlg-assign").showModal();
@@ -2157,13 +3016,13 @@ $("assign-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const ids = [...$("assign-list").querySelectorAll("input:checked")].map((b) => Number(b.value));
   if (!ids.length) {
-    $("assign-error").textContent = "Elige al menos un equipo.";
+    $("assign-error").textContent = t("Elige al menos un equipo.");
     return;
   }
   try {
     await api("POST", "/api/clients/move", { client_ids: ids, company_id: assigningTo.id });
     $("dlg-assign").close();
-    showMsg((ids.length === 1 ? "1 equipo asignado" : ids.length + " equipos asignados") + " a «" + assigningTo.name + "».", "info");
+    showMsg((ids.length === 1 ? t("1 equipo asignado") : ids.length + t(" equipos asignados")) + t(" a «") + assigningTo.name + "».", "info");
     refresh();
   } catch (e) {
     $("assign-error").textContent = e.message;
@@ -2179,7 +3038,7 @@ function openClientDialog(client) {
   const f = $("client-form");
   f.reset();
   const sel = $("client-company");
-  sel.replaceChildren(el("option", { text: "— Sin empresa —", attrs: { value: "" } }),
+  sel.replaceChildren(el("option", { text: t("— Sin empresa —"), attrs: { value: "" } }),
     ...st.companies.map((c) => el("option", { text: c.name, attrs: { value: c.name } })));
   sel.value = client.company || "";
   f.name.value = client.name;
@@ -2233,22 +3092,22 @@ async function renderDetail(id) {
   }
   if (st.detailId !== id) return;
   const rows = [
-    ["Estado", badge(s.state, s)],
-    ["Tipo", s.device_id ? "Acceso desatendido" : "Con código"],
+    [t("Estado"), badge(s.state, s)],
+    [t("Tipo"), s.device_id ? t("Acceso desatendido") : t("Con código")],
     ["PC", s.client_name ? pcName(s) : "—"],
-    ["Empresa", s.client_company || "—"],
-    ["Nota", s.note || "—"],
-    ["Equipo", s.agent_hostname || "—"],
-    ["Usuario", s.agent_username || "—"],
-    ["Técnico", s.operator_name || "—"],
-    ["Creada", new Date(s.created_at).toLocaleString()],
-    ["Duración", fmtDuration(s)],
+    [t("Empresa"), s.client_company || "—"],
+    [t("Nota"), s.note || "—"],
+    [t("Equipo"), s.agent_hostname || "—"],
+    [t("Usuario"), s.agent_username || "—"],
+    [t("Técnico"), s.operator_name || "—"],
+    [t("Creada"), new Date(s.created_at).toLocaleString()],
+    [t("Duración"), fmtDuration(s)],
   ];
-  if (s.end_reason) rows.push(["Fin", END_REASONS[s.end_reason] || s.end_reason]);
+  if (s.end_reason) rows.push([t("Fin"), END_REASONS[s.end_reason] || s.end_reason]);
   $("detail-info").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", { text: k }), el("dd", {}, v)]));
   const items = events.slice().reverse().map((e) => el("li", {},
     el("div", { class: "ev" }, icon(EVENT_ICONS[e.type] || "info-circle"), e.type === "consent_granted" && e.meta && e.meta.via === "install"
-      ? "Permiso dado al instalar" : (EVENT_LABELS[e.type] || e.type)),
+      ? t("Permiso dado al instalar") : (EVENT_LABELS[e.type] || e.type)),
     el("div", { class: "t", text: new Date(e.at).toLocaleTimeString() + (e.ip ? " · " + e.ip : "") }),
   ));
   $("detail-events").replaceChildren(...items);
@@ -2261,6 +3120,7 @@ const ctx2d = canvas.getContext("2d");
 const viewer = {
   id: null, device: false, ws: null, state: "", ended: false, retry: 0, retryTimer: null,
   frames: 0, bytes: 0, statsTimer: null, pressed: new Set(),
+  android: false, clientViewOnly: false, // teléfono; el cliente eligió solo ver
 };
 let drawing = false, pendingBlob = null, pendingMove = null;
 
@@ -2272,8 +3132,8 @@ function setViewerState(state) {
   b.textContent = stateLabel(state);
   b.className = "badge " + state;
   const hints = {
-    waiting: viewer.device ? "Conectando con el equipo…" : "Esperando a que el cliente abra el programa…",
-    agent_connected: "Esperando que el cliente acepte el permiso…",
+    waiting: viewer.device ? t("Conectando con el equipo…") : t("Esperando a que el cliente abra el programa…"),
+    agent_connected: t("Esperando que el cliente acepte el permiso…"),
     consented: "",
     active: "",
   };
@@ -2297,12 +3157,13 @@ async function openViewer(id) {
     const s = await api("GET", "/api/sessions/" + id);
     $("viewer-info").textContent = [...new Set([s.client_company, s.client_name, s.agent_hostname, s.agent_username].filter(Boolean))].join(" · ");
     viewer.device = Boolean(s.device_id);
+    setAndroid(s.platform === "android");
     $("keys-sas").classList.toggle("hidden", !viewer.device);
     $("keys-sas-note").classList.toggle("hidden", viewer.device);
     if (viewer.state === "waiting") setViewerState("waiting");
     if (!LIVE.has(s.state)) {
       setViewerState(s.state);
-      overlay("Esta sesión ya terminó.");
+      overlay(t("Esta sesión ya terminó."));
       viewer.ended = true;
       return;
     }
@@ -2312,7 +3173,7 @@ async function openViewer(id) {
   }
   connect();
   viewer.statsTimer = setInterval(() => {
-    $("viewer-stats").textContent = `${viewer.frames} fps · ${Math.round(viewer.bytes / 1024)} KB/s`;
+    $("viewer-stats").textContent = t("{0} fps · {1} KB/s", viewer.frames, Math.round(viewer.bytes / 1024));
     viewer.frames = 0;
     viewer.bytes = 0;
   }, 1000);
@@ -2344,6 +3205,7 @@ function connect() {
     if (m.type === "clipboard") { clipReceived(m.text); return; }
     if (m.type === "screens") { renderScreens(m); return; }
     if (m.type === "state") {
+      if (m.view_only) setClientViewOnly();
       setViewerState(m.state);
       if (canControl()) {
         HQFiles.onAvailable();
@@ -2355,7 +3217,7 @@ function connect() {
       viewer.ended = true;
       HQFiles.onEnded();
       setViewerState("ended");
-      overlay("La sesión terminó: " + (END_REASONS[m.reason] || m.reason) + ".");
+      overlay(t("La sesión terminó: ") + (END_REASONS[m.reason] || m.reason) + ".");
     }
   };
   ws.onclose = async () => {
@@ -2367,12 +3229,12 @@ function connect() {
       if (!LIVE.has(s.state)) {
         viewer.ended = true;
         setViewerState(s.state);
-        overlay("La sesión terminó: " + (END_REASONS[s.end_reason] || s.end_reason || "") + ".");
+        overlay(t("La sesión terminó: ") + (END_REASONS[s.end_reason] || s.end_reason || "") + ".");
         return;
       }
     } catch { /* sin red: se reintenta igual */ }
     const wait = Math.min(10000, 1000 * 2 ** viewer.retry++);
-    overlay(`Conexión perdida. Reconectando en ${Math.round(wait / 1000)} s…`);
+    overlay(t("Conexión perdida. Reconectando en {0} s…", Math.round(wait / 1000)));
     viewer.retryTimer = setTimeout(() => { if (viewer.id === id && !viewer.ended) connect(); }, wait);
   };
 }
@@ -2417,11 +3279,39 @@ const canControl = () => viewer.ws && viewer.ws.readyState === WebSocket.OPEN &&
 const control = { on: true };
 try { control.on = localStorage.getItem("oc.control") !== "off"; } catch { /* sin almacenamiento */ }
 
+// ---------- Teléfonos Android ----------
+
+/** Visor de un teléfono: botones Atrás/Inicio/Recientes; sin archivos, portapapeles ni teclas de Windows. */
+function setAndroid(on) {
+  viewer.android = on;
+  viewer.clientViewOnly = false;
+  $("viewer-nav").classList.toggle("hidden", !on);
+  for (const id of ["viewer-clip", "viewer-files", "viewer-keys-wrap"]) $(id).classList.toggle("hidden", on);
+  $("viewer-control-text").textContent = on ? t("Controlar el teléfono") : t("Controlar mouse y teclado");
+  $("viewer-control").disabled = false;
+  renderControl();
+}
+
+/** El cliente aceptó solo ver: el técnico no puede tocar (el servidor tampoco deja pasar nada). */
+function setClientViewOnly() {
+  if (viewer.clientViewOnly) return;
+  viewer.clientViewOnly = true;
+  $("viewer-control").disabled = true;
+  renderControl();
+  clipNote(t("El cliente eligió «Solo ver»: puedes ver la pantalla, pero no tocarla."));
+}
+
+for (const [id, code] of [["nav-back", "back"], ["nav-home", "home"], ["nav-recents", "recents"]]) {
+  $(id).addEventListener("click", () => { send({ type: "input", kind: "nav", code }); canvas.focus(); });
+}
+
 function renderControl() {
-  $("viewer-control").checked = control.on;
-  $("view-viewer").classList.toggle("view-only", !control.on);
-  $("viewer-keys").disabled = !control.on;
-  if (!control.on) $("keys-menu").classList.add("hidden");
+  const on = control.on && !viewer.clientViewOnly;
+  $("viewer-control").checked = on;
+  for (const b of document.querySelectorAll("#viewer-nav button")) b.disabled = !on;
+  $("view-viewer").classList.toggle("view-only", !on);
+  $("viewer-keys").disabled = !on;
+  if (!on) $("keys-menu").classList.add("hidden");
 }
 
 $("viewer-control").addEventListener("change", () => {
@@ -2430,7 +3320,7 @@ $("viewer-control").addEventListener("change", () => {
   control.on = on;
   try { localStorage.setItem("oc.control", on ? "on" : "off"); } catch { /* sin almacenamiento */ }
   renderControl();
-  clipNote(on ? "Controlas el mouse y el teclado del equipo." : "Solo ver: tu mouse y tu teclado no llegan al equipo.");
+  clipNote(on ? t("Controlas el mouse y el teclado del equipo.") : t("Solo ver: tu mouse y tu teclado no llegan al equipo."));
   canvas.focus();
 });
 
@@ -2522,7 +3412,7 @@ $("keys-sas").addEventListener("click", async () => {
   try {
     await api("POST", "/api/sessions/" + encodeURIComponent(viewer.id) + "/sas");
   } catch (e) {
-    overlay("Ctrl+Alt+Supr: " + e.message);
+    overlay(t("Ctrl+Alt+Supr: ") + e.message);
     setTimeout(() => overlay(""), 4000);
   }
   canvas.focus();
@@ -2546,7 +3436,7 @@ document.addEventListener("click", (ev) => {
 $("viewer-scale").addEventListener("click", () => {
   const stage = $("viewer-stage");
   stage.classList.toggle("fit");
-  setLabel($("viewer-scale"), stage.classList.contains("fit") ? "Tamaño real" : "Ajustar a la ventana");
+  setLabel($("viewer-scale"), stage.classList.contains("fit") ? t("Tamaño real") : t("Ajustar a la ventana"));
 });
 
 $("viewer-full").addEventListener("click", async () => {
@@ -2558,7 +3448,7 @@ $("viewer-full").addEventListener("click", async () => {
 // En pantalla completa, Chrome/Edge permiten capturar teclas como Win o Alt+Tab.
 document.addEventListener("fullscreenchange", () => {
   const full = Boolean(document.fullscreenElement);
-  setLabel($("viewer-full"), full ? "Salir de pantalla completa" : "Pantalla completa", full ? "minimize" : "maximize");
+  setLabel($("viewer-full"), full ? t("Salir de pantalla completa") : t("Pantalla completa"), full ? "minimize" : "maximize");
   if (navigator.keyboard && navigator.keyboard.lock) {
     if (full) navigator.keyboard.lock().catch(() => {});
     else navigator.keyboard.unlock();
@@ -2567,12 +3457,12 @@ document.addEventListener("fullscreenchange", () => {
 });
 
 $("viewer-end").addEventListener("click", () => {
-  if (!confirm("¿Terminar la sesión?")) return;
+  if (!confirm(t("¿Terminar la sesión?"))) return;
   if (viewer.ws && viewer.ws.readyState === WebSocket.OPEN) viewer.ws.send(JSON.stringify({ type: "end" }));
   else if (viewer.id) api("POST", "/api/sessions/" + viewer.id + "/end").catch(() => {});
 });
 $("viewer-back").addEventListener("click", () => {
-  if (HQFiles.busy() && !confirm("Hay transferencias en curso. Si sales del visor quedarán en pausa. ¿Salir?")) return;
+  if (HQFiles.busy() && !confirm(t("Hay transferencias en curso. Si sales del visor quedarán en pausa. ¿Salir?"))) return;
   location.hash = listHash();
 });
 
@@ -2593,10 +3483,10 @@ function renderScreens(m) {
     on: { click: () => { send({ type: "select_screen", index }); canvas.focus(); } },
   });
   box.replaceChildren(
-    el("span", { class: "screens-ic", title: "Pantallas del equipo" }, icon("device-desktop")),
+    el("span", { class: "screens-ic", title: t("Pantallas del equipo") }, icon("device-desktop")),
     ...m.screens.map((s, i) => pick(i, String(i + 1),
-      `Pantalla ${i + 1}: ${s.width} × ${s.height}${s.primary ? " (principal)" : ""}`)),
-    pick(-1, "Todas", "Todas las pantallas juntas, como el escritorio del equipo"));
+      t("Pantalla {0}: {1} × {2}{3}", i + 1, s.width, s.height, s.primary ? t(" (principal)") : ""))),
+    pick(-1, t("Todas"), t("Todas las pantallas juntas, como el escritorio del equipo")));
   box.classList.remove("hidden");
 }
 
@@ -2617,8 +3507,8 @@ function renderClipButton() {
   const b = $("viewer-clip");
   b.classList.toggle("on", clip.on);
   b.setAttribute("aria-pressed", String(clip.on));
-  setLabel(b, clip.on ? "Portapapeles" : "Portapapeles apagado", clip.on ? "clipboard" : "clipboard-off");
-  b.title = "Copiar y pegar entre tu equipo y el remoto: " + (clip.on ? "encendido" : "apagado");
+  setLabel(b, clip.on ? t("Portapapeles") : t("Portapapeles apagado"), clip.on ? "clipboard" : "clipboard-off");
+  b.title = t("Copiar y pegar entre tu equipo y el remoto: ") + (clip.on ? t("encendido") : t("apagado"));
 }
 renderClipButton();
 renderControl();
@@ -2628,7 +3518,7 @@ $("viewer-clip").addEventListener("click", () => {
   try { localStorage.setItem("oc.clipboard", clip.on ? "on" : "off"); } catch { /* sin almacenamiento */ }
   renderClipButton();
   clipSync();
-  clipNote(clip.on ? "Portapapeles encendido." : "Portapapeles apagado: el equipo no te manda lo que copia.");
+  clipNote(clip.on ? t("Portapapeles encendido.") : t("Portapapeles apagado: el equipo no te manda lo que copia."));
   canvas.focus();
 });
 
@@ -2646,8 +3536,8 @@ $("viewer-clip-note").addEventListener("click", async () => {
   if (!clip.incoming) return;
   try {
     await navigator.clipboard.writeText(clip.incoming);
-    clipNote("Copiado a tu portapapeles.");
-  } catch { clipNote("El navegador no dejó copiar el texto."); }
+    clipNote(t("Copiado a tu portapapeles."));
+  } catch { clipNote(t("El navegador no dejó copiar el texto.")); }
   clip.incoming = null;
   canvas.focus();
 });
@@ -2656,10 +3546,10 @@ async function clipReceived(text) {
   if (!clip.on || typeof text !== "string") return;
   try {
     await navigator.clipboard.writeText(text);
-    clipNote(`Copiado del equipo (${text.length} caracteres).`);
+    clipNote(t("Copiado del equipo ({0} caracteres).", text.length));
   } catch {
     clip.incoming = text;
-    clipNote("El equipo copió texto: haz clic aquí para pasarlo a tu portapapeles.", true);
+    clipNote(t("El equipo copió texto: haz clic aquí para pasarlo a tu portapapeles."), true);
   }
 }
 
@@ -2676,11 +3566,11 @@ function pasteDone(text) {
   if (!p) return;
   clip.paste = null;
   clearTimeout(p.timer);
-  const t = (text || "").replace(/\0/g, "");
-  if (t) {
-    const msg = JSON.stringify({ type: "clipboard", text: t });
-    if (utf8Len(t) > CLIP_MAX || utf8Len(msg) > CLIP_MAX_MSG) {
-      clipNote("El texto es demasiado largo para pegarlo en el equipo (máximo 64 KB).");
+  const txt = (text || "").replace(/\0/g, "");
+  if (txt) {
+    const msg = JSON.stringify({ type: "clipboard", text: txt });
+    if (utf8Len(txt) > CLIP_MAX || utf8Len(msg) > CLIP_MAX_MSG) {
+      clipNote(t("El texto es demasiado largo para pegarlo en el equipo (máximo 64 KB)."));
     } else if (canControl()) {
       viewer.ws.send(msg);
     }

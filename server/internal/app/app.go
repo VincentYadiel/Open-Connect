@@ -22,6 +22,7 @@ import (
 	"soporte/server/internal/ratelimit"
 	"soporte/server/internal/relay"
 	"soporte/server/internal/store"
+	"soporte/server/internal/terminal"
 	"soporte/server/internal/tokens"
 )
 
@@ -53,6 +54,16 @@ type Service struct {
 	Relay *relay.Relay
 	// Presence tiene las conexiones permanentes de los equipos inscritos (puede ser nil en pruebas).
 	Presence *presence.Hub
+	// Terminals: terminales remotas abiertas (puede ser nil en pruebas).
+	Terminals *terminal.Hub
+
+	// android: la app de Android con la marca, ya firmada, y la clave de firma.
+	android androidCache
+	// backups: un respaldo o una restauración a la vez.
+	backups backupRuntime
+	// AfterRestore se llama después de restaurar un respaldo desde la consola: el
+	// servidor tiene que reiniciarse (lo pone main).
+	AfterRestore func()
 
 	// Límites de fallos para la superficie pública (canje y handshake).
 	PublicIPLimit     *ratelimit.Limiter // por IP
@@ -128,8 +139,8 @@ func (s *Service) audit(ctx context.Context, e store.AuditEvent) {
 	} else {
 		s.Audit.Record(ctx, e)
 	}
-	if title, text, ok := eventNotice(e); ok {
-		s.notifyEvent(ctx, s.message(ctx, e.Type, title, text, e.Meta), nil)
+	if text, ok := eventNotice(e); ok {
+		s.notifyEvent(ctx, notice{event: e.Type, data: e.Meta, text: text}, nil)
 	}
 }
 
@@ -207,6 +218,16 @@ type Redeemed struct {
 // Redeem canjea un código. Cualquier fallo devuelve ErrInvalidCode (sin distinguir
 // entre inexistente, vencido o usado).
 func (s *Service) Redeem(ctx context.Context, rawCode, ip string) (*Redeemed, error) {
+	return s.redeem(ctx, rawCode, ip, true)
+}
+
+// RedeemForApp canjea el código para la app de Android: solo el ticket de la sesión,
+// sin inscripción (un teléfono no queda instalado como una PC).
+func (s *Service) RedeemForApp(ctx context.Context, rawCode, ip string) (*Redeemed, error) {
+	return s.redeem(ctx, rawCode, ip, false)
+}
+
+func (s *Service) redeem(ctx context.Context, rawCode, ip string, enrollPC bool) (*Redeemed, error) {
 	now := s.now()
 	if !s.publicAllowed(ip) {
 		return nil, ErrRateLimited
@@ -231,6 +252,11 @@ func (s *Service) Redeem(ctx context.Context, rawCode, ip string) (*Redeemed, er
 	}
 	if err != nil {
 		return nil, err
+	}
+	if !enrollPC {
+		s.audit(ctx, store.AuditEvent{Type: "code_redeemed", Actor: "client", SessionID: &id, IP: optIP(ip),
+			Meta: map[string]any{"platform": "android"}})
+		return &Redeemed{SessionID: id, Ticket: ticket, TicketExpires: exp}, nil
 	}
 	s.audit(ctx, store.AuditEvent{Type: "code_redeemed", Actor: "client", SessionID: &id, IP: optIP(ip)})
 	enroll, err := s.sessionEnrollment(ctx, id, now)

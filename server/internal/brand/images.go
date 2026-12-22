@@ -113,6 +113,28 @@ func Background(data []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// AndroidIcon arma el ícono de la app de Android (PNG de 192 píxeles) a partir del
+// logo ya procesado (PNG): centrado en un cuadrado transparente.
+func AndroidIcon(logoPNG []byte) ([]byte, error) {
+	img, err := png.Decode(bytes.NewReader(logoPNG))
+	if err != nil {
+		return nil, ErrImage
+	}
+	b := img.Bounds()
+	side := max1(max(b.Dx(), b.Dy()))
+	sq := image.NewNRGBA(image.Rect(0, 0, side, side))
+	off := image.Pt((side-b.Dx())/2, (side-b.Dy())/2)
+	draw.Draw(sq, image.Rectangle{Min: off, Max: off.Add(b.Size())}, img, b.Min, draw.Src)
+	const n = 192
+	dst := image.NewNRGBA(image.Rect(0, 0, n, n))
+	draw.CatmullRom.Scale(dst, dst.Bounds(), sq, sq.Bounds(), draw.Src, nil)
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, dst); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
 // iconSizes son los tamaños del .ico del agente (bandeja, Aplicaciones, alta resolución).
 var iconSizes = []int{16, 24, 32, 48, 256}
 

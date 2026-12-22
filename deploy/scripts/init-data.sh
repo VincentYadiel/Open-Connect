@@ -8,9 +8,11 @@
 set -euo pipefail
 dir="${1:?uso: $0 CARPETA (ej. /opt/open-connect)}"
 umask 077
-mkdir -p "$dir/secrets" "$dir/agent" "$dir/cloudflare"
-chmod 700 "$dir" "$dir/secrets"
+mkdir -p "$dir/secrets" "$dir/agent" "$dir/cloudflare" "$dir/backups"
+chmod 700 "$dir" "$dir/secrets" "$dir/backups"
 chmod 755 "$dir/agent" "$dir/cloudflare"
+# Respaldos: los escribe el servidor (uid 65532 en el contenedor).
+chown 65532:65532 "$dir/backups" 2>/dev/null || echo "aviso: no se pudo dar $dir/backups al usuario del servidor (65532): corre como root"
 
 # Legibles dentro de los contenedores (postgres uid 70, server uid 65532). En el host la
 # carpeta secrets/ es 700, así que nadie más puede llegar a los archivos.

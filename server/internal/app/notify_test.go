@@ -73,25 +73,25 @@ func TestWebhooksAdmin(t *testing.T) {
 	e, rc := notifyEnv(t)
 	ctx := context.Background()
 	tech := &store.Operator{ID: 999, Username: "x", Role: store.RoleTechnician}
-	if _, err := e.svc.AddWebhook(ctx, tech, "Slack", notify.KindSlack, rc.srv.URL+"/g", ""); !errors.Is(err, app.ErrForbidden) {
+	if _, err := e.svc.AddWebhook(ctx, tech, "Slack", notify.KindSlack, rc.srv.URL+"/g", "", ""); !errors.Is(err, app.ErrForbidden) {
 		t.Fatalf("técnico: %v", err)
 	}
 	var inv *app.InvalidError
 	for _, bad := range []struct{ name, kind, url string }{
 		{"", notify.KindJSON, rc.srv.URL + "/g"}, {"X", "email", rc.srv.URL + "/g"}, {"X", notify.KindJSON, "http://example.com/x"},
 	} {
-		if _, err := e.svc.AddWebhook(ctx, e.op, bad.name, bad.kind, bad.url, ""); !errors.As(err, &inv) {
+		if _, err := e.svc.AddWebhook(ctx, e.op, bad.name, bad.kind, bad.url, "", ""); !errors.As(err, &inv) {
 			t.Fatalf("%+v: %v", bad, err)
 		}
 	}
 	// Sin WEBHOOK_ALLOW_PRIVATE, una IP local no se acepta.
 	e.svc.Cfg.WebhookAllowPrivate = false
-	if _, err := e.svc.AddWebhook(ctx, e.op, "LAN", notify.KindJSON, "https://192.168.1.10/x", ""); !errors.As(err, &inv) {
+	if _, err := e.svc.AddWebhook(ctx, e.op, "LAN", notify.KindJSON, "https://192.168.1.10/x", "", ""); !errors.As(err, &inv) {
 		t.Fatalf("LAN: %v", err)
 	}
 	e.svc.Cfg.WebhookAllowPrivate = true
 
-	w, err := e.svc.AddWebhook(ctx, e.op, "Equipo", notify.KindJSON, rc.srv.URL+"/g?token=SECRETO", "")
+	w, err := e.svc.AddWebhook(ctx, e.op, "Equipo", notify.KindJSON, rc.srv.URL+"/g?token=SECRETO", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestWebhooksAdmin(t *testing.T) {
 		t.Fatalf("prueba: %v", b)
 	}
 	// Un webhook que falla: el error queda anotado (sin la URL).
-	bad, _ := e.svc.AddWebhook(ctx, e.op, "Roto", notify.KindSlack, rc.srv.URL+"/fail?token=SECRETO", "")
+	bad, _ := e.svc.AddWebhook(ctx, e.op, "Roto", notify.KindSlack, rc.srv.URL+"/fail?token=SECRETO", "", "")
 	if err := e.svc.TestWebhook(ctx, e.op, bad.ID, false); !errors.As(err, &inv) || strings.Contains(err.Error(), "SECRETO") {
 		t.Fatalf("falla: %v", err)
 	}
@@ -148,12 +148,12 @@ func TestNewLoginNotices(t *testing.T) {
 	e, rc := notifyEnv(t)
 	ctx := context.Background()
 	secret := setupOperator(t, e) // "admin"
-	if _, err := e.svc.AddWebhook(ctx, e.op, "General", notify.KindJSON, rc.srv.URL+"/g", ""); err != nil {
+	if _, err := e.svc.AddWebhook(ctx, e.op, "General", notify.KindJSON, rc.srv.URL+"/g", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	admin, _ := e.store.OperatorByUsername(ctx, "admin")
 	// Webhook propio del usuario (Slack).
-	if _, err := e.svc.SetMyWebhook(ctx, admin, notify.KindSlack, rc.srv.URL+"/mine", ""); err != nil {
+	if _, err := e.svc.SetMyWebhook(ctx, admin, notify.KindSlack, rc.srv.URL+"/mine", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	login := func(ip, ua string) {
@@ -206,5 +206,70 @@ func TestNewLoginNotices(t *testing.T) {
 	}
 	if err := e.svc.DeleteMyWebhook(ctx, admin, ""); !errors.Is(err, app.ErrWebhookNotFound) {
 		t.Fatal(err)
+	}
+}
+
+// Cada webhook recibe los avisos en su idioma; el idioma se cambia sin volver a
+// cargar la URL.
+func TestWebhookLanguage(t *testing.T) {
+	e, rc := notifyEnv(t)
+	ctx := context.Background()
+	var inv *app.InvalidError
+	if _, err := e.svc.AddWebhook(ctx, e.op, "X", notify.KindJSON, rc.srv.URL+"/x", "fr", ""); !errors.As(err, &inv) {
+		t.Fatalf("idioma inválido: %v", err)
+	}
+	es, err := e.svc.AddWebhook(ctx, e.op, "Español", notify.KindJSON, rc.srv.URL+"/es", "", "")
+	if err != nil || es.Lang != "es" {
+		t.Fatalf("%+v %v", es, err)
+	}
+	en, err := e.svc.AddWebhook(ctx, e.op, "English", notify.KindSlack, rc.srv.URL+"/en", "en", "")
+	if err != nil || en.Lang != "en" {
+		t.Fatalf("%+v %v", en, err)
+	}
+	if _, err := e.svc.CreateUser(ctx, e.op, "beto", "", store.RoleTechnician, ""); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.WaitNotifications()
+	if b := rc.bodies("/es"); len(b) != 1 || !strings.Contains(b[0], "Usuario nuevo") || !strings.Contains(b[0], "técnico") {
+		t.Fatalf("es: %v", b)
+	}
+	if b := rc.bodies("/en"); len(b) != 1 || !strings.Contains(b[0], "New user") || !strings.Contains(b[0], "technician") {
+		t.Fatalf("en: %v", b)
+	}
+
+	tech := &store.Operator{ID: 999, Username: "x", Role: store.RoleTechnician}
+	if _, err := e.svc.SetWebhookLang(ctx, tech, es.ID, false, "en", ""); !errors.Is(err, app.ErrForbidden) {
+		t.Fatalf("técnico: %v", err)
+	}
+	if _, err := e.svc.SetWebhookLang(ctx, e.op, es.ID, false, "pt", ""); !errors.As(err, &inv) {
+		t.Fatalf("pt: %v", err)
+	}
+	if _, err := e.svc.SetWebhookLang(ctx, e.op, 12345, false, "en", ""); !errors.Is(err, app.ErrWebhookNotFound) {
+		t.Fatalf("no existe: %v", err)
+	}
+	if w, err := e.svc.SetWebhookLang(ctx, e.op, es.ID, false, "en", ""); err != nil || w.Lang != "en" {
+		t.Fatalf("%+v %v", w, err)
+	}
+	rc.reset()
+	if err := e.svc.TestWebhook(ctx, e.op, es.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if b := rc.bodies("/es"); len(b) != 1 || !strings.Contains(b[0], "Test alert") {
+		t.Fatalf("prueba en inglés: %v", b)
+	}
+
+	// El webhook propio: sin webhook no hay qué cambiar; con él, el aviso de ingreso
+	// nuevo llega en inglés.
+	if _, err := e.svc.SetWebhookLang(ctx, e.op, 0, true, "en", ""); !errors.Is(err, app.ErrWebhookNotFound) {
+		t.Fatalf("sin propio: %v", err)
+	}
+	if _, err := e.svc.SetMyWebhook(ctx, e.op, notify.KindJSON, rc.srv.URL+"/mine", "en", ""); err != nil {
+		t.Fatal(err)
+	}
+	if w, _ := e.svc.MyWebhook(ctx, e.op); w == nil || w.Lang != "en" {
+		t.Fatalf("propio: %+v", w)
+	}
+	if w, err := e.svc.SetWebhookLang(ctx, e.op, 0, true, "es", ""); err != nil || w.Lang != "es" {
+		t.Fatalf("%+v %v", w, err)
 	}
 }

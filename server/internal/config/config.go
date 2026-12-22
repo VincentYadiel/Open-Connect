@@ -52,6 +52,8 @@ type Config struct {
 	ClientIPHeader    string
 	AgentExePath      string
 	AgentDownloadName string
+	// BackupDir: carpeta del servidor para respaldos (BACKUP_DIR; vacía = no hay).
+	BackupDir string
 	// WebhookAllowPrivate permite avisos a webhooks en la red local (WEBHOOK_ALLOW_PRIVATE=1).
 	WebhookAllowPrivate bool
 
@@ -91,6 +93,7 @@ func LoadFrom(getenv Getenv) (*Config, error) {
 		AuditRetention:      l.dur("AUDIT_RETENTION", 365*24*time.Hour),
 		ClientIPHeader:      l.str("CLIENT_IP_HEADER", "X-Real-IP"),
 		AgentExePath:        l.str("AGENT_EXE_PATH", "/agent/OpenConnect.exe"),
+		BackupDir:           l.str("BACKUP_DIR", ""),
 		AgentDownloadName:   l.str("AGENT_DOWNLOAD_NAME", "OpenConnect.exe"),
 		WebhookAllowPrivate: l.str("WEBHOOK_ALLOW_PRIVATE", "") == "1",
 

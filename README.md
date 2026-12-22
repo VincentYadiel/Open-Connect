@@ -7,17 +7,26 @@ cuentas en la nube de nadie: los datos, las claves y las sesiones quedan en tu m
   le das, baja el programa y acepta el aviso de Windows. Queda instalado como servicio
   (acceso desatendido), con un ícono junto al reloj mientras estás conectado y
   desinstalación libre desde Aplicaciones.
+- **Teléfonos Android**: desde la misma página de ayuda, una app aparte (con tu nombre y tu
+  logo) para ver la pantalla del teléfono o, si el cliente lo permite, tocarla.
 - **Consola del técnico** (`consola.<tu dominio>`): PCs agrupadas por empresa (cada PC en
   una sola; se pueden mover), en línea o no; **Conectar** cuando quieras (también en la
   pantalla de inicio de sesión, de bloqueo y en los avisos de UAC, con Ctrl+Alt+Supr), transferencia de archivos, sesiones y
-  auditoría. Usuarios con rol de administrador o técnico, contraseña + TOTP o passkeys.
+  auditoría. **Inventario** de cada PC (Windows, CPU, RAM, discos, antivirus, último reinicio, IPs),
+  **servicios de Windows** (iniciar, detener, reiniciar), **procesos** (CPU, memoria, usuario) sin conectarse a la pantalla, y
+  terminarlos (administradores); **terminal remota** (PowerShell o CMD) con cada comando en la auditoría. Usuarios con rol de administrador o técnico, contraseña + TOTP o passkeys.
 - **Durante la sesión**: portapapeles de texto en ambos sentidos (se apaga con un botón),
   modo «solo ver» (desmarcando «Controlar mouse y teclado») y, si la PC tiene varias
   pantallas, elegir cuál ver o verlas todas juntas.
 - **Tu marca**: nombre, logo, colores y textos de la página de ayuda y del programa que
   instala el cliente.
+- **Respaldos** automáticos y cifrados (carpeta del servidor o de red, FTP, SFTP o S3) y
+  restauración desde la consola o el servidor.
 - **Avisos** por webhook (Slack, Teams, Discord o JSON): ingresos nuevos, PCs inscritas o
   revocadas, cambios de usuarios.
+- **Español e inglés**: la consola y la página de ayuda según el navegador (o el enlace
+  «English»/«Español», y en la consola desde Mi cuenta); el programa de Windows y la app de
+  Android según el idioma del equipo.
 
 ## Instalar
 

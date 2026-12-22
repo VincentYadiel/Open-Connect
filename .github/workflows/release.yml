@@ -1,6 +1,7 @@
 # Publica una versión al empujar una etiqueta vX.Y.Z (debe coincidir con agent/Cargo.toml):
 #   - imagen ghcr.io/<dueño>/open-connect:<versión> y :latest
-#   - Release con install.sh, los paquetes Docker y Linux, OpenConnect.exe y sus .sha256
+#   - Release con install.sh, los paquetes Docker y Linux, OpenConnect.exe, OpenConnect.apk
+#     y sus .sha256
 # El instalador de una línea usa github.com/<dueño>/<repo>/releases/latest/download/install.sh
 # y baja los paquetes de esta misma versión.
 name: Release
@@ -36,6 +37,15 @@ jobs:
           echo "version=$v" >> "$GITHUB_OUTPUT"
           # GHCR solo acepta minúsculas.
           echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      # Firma con una clave descartable: cada servidor vuelve a firmar la app con la suya.
+      - name: App de Android
+        run: |
+          OC_ANDROID_KEY_PASS="$(openssl rand -hex 24)"
+          echo "::add-mask::$OC_ANDROID_KEY_PASS"
+          export OC_ANDROID_KEY_PASS OC_ANDROID_KEYSTORE="$RUNNER_TEMP/android/release.p12"
+          android/build-android.sh
+          rm -rf "$RUNNER_TEMP/android"
 
       - uses: docker/login-action@v3
         with:

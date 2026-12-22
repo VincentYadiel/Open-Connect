@@ -31,7 +31,7 @@ step() { echo; echo "== $* =="; }
   die "este instalador es para Debian y Ubuntu (encontré ${PRETTY_NAME:-desconocido})"
 command -v systemctl >/dev/null && [[ -d /run/systemd/system ]] || die "hace falta systemd"
 [[ "$(dpkg --print-architecture)" == amd64 ]] || die "el paquete es para amd64"
-for f in server agent/OpenConnect.exe agent/OpenConnect.exe.version open-connect.service open-connect-admin \
+for f in server agent/OpenConnect.exe agent/OpenConnect.exe.version agent/OpenConnect.apk open-connect.service open-connect-admin \
   init-data.sh caddy/tunnel.Caddyfile caddy/cloudflare.Caddyfile caddy/direct.Caddyfile; do
   [[ -f "$here/$f" ]] || die "falta $f en el paquete"
 done
@@ -162,9 +162,12 @@ echo "base open_connect (usuario open_connect, solo por 127.0.0.1)"
 
 step "Programas"
 install -d -m 755 "$LIB" "$LIB/agent"
+# Respaldos en la carpeta del servidor (los otros destinos se configuran en la consola).
+install -d -m 700 -o open-connect -g open-connect /var/lib/open-connect /var/lib/open-connect/backups
 install -m 755 "$here/server" "$LIB/server.new" && mv -f "$LIB/server.new" "$LIB/server"
 install -m 644 "$here/agent/OpenConnect.exe" "$LIB/agent/OpenConnect.exe"
 install -m 644 "$here/agent/OpenConnect.exe.version" "$LIB/agent/OpenConnect.exe.version"
+install -m 644 "$here/agent/OpenConnect.apk" "$LIB/agent/OpenConnect.apk"
 install -m 755 "$here/open-connect-admin" /usr/local/sbin/open-connect-admin
 echo "servidor en $LIB, agente $(cat "$LIB/agent/OpenConnect.exe.version")"
 
@@ -183,6 +186,7 @@ DATABASE_URL=postgres://open_connect@127.0.0.1:5432/open_connect?sslmode=disable
 TRUSTED_PROXY_CIDRS=127.0.0.1/32,::1/128
 CLIENT_IP_HEADER=X-Real-IP
 AGENT_EXE_PATH=$LIB/agent/OpenConnect.exe
+BACKUP_DIR=/var/lib/open-connect/backups
 EOF
 mv -f "$ENVF.new" "$ENVF"
 umask 022

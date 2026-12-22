@@ -21,6 +21,8 @@ body { margin: 0; font: 14px/1.5 "Segoe UI", system-ui, -apple-system, sans-seri
   background: linear-gradient(135deg, color-mix(in srgb, var(--blue) 78%, #fff), var(--blue)); color: #fff; font-weight: 700; font-size: .85rem; letter-spacing: .02em; flex: none; }
 .brand-logo { height: 32px; width: auto; max-width: 140px; object-fit: contain; flex: none; border-radius: 4px; }
 .brand-name { font-weight: 700; font-size: 1.05rem; }
+.lang-switch { display: inline-block; margin-top: 6px; font-size: .8rem; color: var(--muted); }
+.lang-row { margin: 10px 0 0; text-align: center; }
 .credit { display: block; margin-top: 4px; font-size: .75rem; color: var(--muted); opacity: .85; }
 
 button { font: inherit; cursor: pointer; border-radius: 4px; padding: 6px 14px; border: 1px solid transparent; line-height: 1.4; }

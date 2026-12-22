@@ -19,3 +19,12 @@ mv "$dst.version.tmp" "$dst.version"
 chmod 644 "$dst.version"
 sha256sum "$dst"
 echo "publicado: versión $version"
+
+# App de Android (android/build-android.sh), si está compilada: la sirve /android/app.apk.
+apk="$root/android/build/OpenConnect.apk"
+if [[ -f "$apk" ]]; then
+  adst="$(dirname "$dst")/OpenConnect.apk"
+  install -m 644 "$apk" "$adst.tmp"
+  mv "$adst.tmp" "$adst"
+  echo "publicada la app de Android ($(du -h "$adst" | cut -f1))"
+fi

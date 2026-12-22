@@ -112,7 +112,12 @@ Conexión permanente del servicio. La autenticación va dentro del WebSocket:
 | equipo → servidor | `{"type":"update_failed","reason":"rejected"|"download"|"install"}`: la actualización no se instaló (auditoría `device_update_failed`) |
 | servidor → equipo | `{"type":"sas"}`: Ctrl+Alt+Supr; la consola lo pide con `POST /api/sessions/{id}/sas` (solo sesiones de equipos instalados y en curso; auditoría `device_sas`) |
 | equipo → servidor | `{"type":"uninstall"}`: el desinstalador avisa; el servidor revoca el equipo, corta su sesión y cierra |
+| servidor → equipo | `{"type":"processes","req"}` / `{"type":"kill","req","pid","started"}`: procesos (ver «Procesos»; agente 0.15.0+) |
+| servidor → equipo | `{"type":"terminal","id","ws_url","ws_token","shell","operator"}`: abrir una terminal (ver «Terminal remota»; agente 0.15.0+) |
+| equipo → servidor | `{"type":"processes_result","req",…}` / `{"type":"kill_result","req",…}`: la respuesta, con el mismo `req` |
 
+- Hasta autenticarse, cada mensaje del equipo puede tener 4 KiB; después, las respuestas a pedidos hasta 2 MiB
+  (la lista de procesos) y el resto sigue en 4 KiB.
 - Una sola conexión por equipo: la nueva cierra la vieja. El servidor manda ping cada 30 s; el equipo reconecta con espera de 2 a 60 s.
 - Un equipo revocado ya no pasa la autenticación.
 - Si la presencia se cae (servicio detenido, desinstalado o sin red), el servidor termina la sesión de control en curso con `device_offline`: no se puede seguir ni retomar sin el servicio en línea.
@@ -154,6 +159,121 @@ Conexión permanente del servicio. La autenticación va dentro del WebSocket:
 3. El servicio comprueba **la firma con su clave pública y que la versión sea mayor que la suya**, descarga `GET /api/device/agent` (permiso en `Authorization: Bearer`, nunca en la URL) del mismo servidor y comprueba el SHA-256.
 4. Renombra el `.exe` en uso a `.old`, pone el nuevo en su lugar, actualiza `DisplayVersion` y termina; el administrador de servicios lo vuelve a arrancar a los 5 s con la versión nueva, que borra el `.old` y reporta su versión por la presencia.
 
+### Procesos
+
+Los responde el **servicio** (SYSTEM) por la presencia, sin sesión de pantalla y sin que el cliente vea nada.
+Agente 0.15.0 o mayor: con uno anterior el servidor responde 409 sin preguntarle al equipo.
+
+| Ruta | Quién | Qué hace |
+|---|---|---|
+| `GET /api/devices/{id}/processes` | cualquier técnico | Pide la lista. No se audita (como los listados de carpetas). |
+| `POST /api/devices/{id}/processes/kill {"pid","started"}` | administradores | Termina un proceso. Se audita siempre. |
+
+Por la presencia, cada pedido lleva un `req` (número del servidor) y la respuesta lo repite; la que llega tarde
+(pasados 15 s) se descarta. Un pedido a la vez por equipo.
+
+- `processes` → `processes_result{req, processes:[{pid, ppid, name, path?, user?, session, memory, cpu, started}],
+  summary:{cpu, mem_used, mem_total, cpus}}`, o `{req, error}`. `memory` en bytes (conjunto de trabajo privado,
+  como el Administrador de tareas); `cpu` en % del total del equipo, medido en 0,5 s; `started` en ms Unix
+  (0 si no se sabe); `session` es la sesión de Windows (0 = servicios, -1 si no se sabe). En Windows la lista
+  sale de `NtQuerySystemInformation` (incluye los procesos protegidos); ruta y usuario, de abrir cada proceso con
+  el permiso mínimo (vacíos si Windows no deja).
+- `kill{req, pid, started}` → `kill_result{req, ok, reason?, name?, path?}`. `started` es el de la lista: si el
+  PID ya es de otro proceso, `not_found`. `reason`: `not_found`, `denied` (Windows no deja, o es el propio
+  servicio), `critical` (proceso crítico de Windows: terminarlo apaga el equipo; también PID 0 y 4) o `failed`.
+
+El servidor valida todo antes de mostrarlo: JSON estricto, hasta 4096 procesos, nombre ≤ 260 bytes, ruta ≤ 1024,
+usuario ≤ 256, sin caracteres de control, CPU entre 0 y 100. Si algo no cumple, responde 422 y no muestra nada.
+
+### Inventario y servicios
+
+Agente 0.16.0 o mayor, por la presencia con `req` (como Procesos). El agente los atiende en tareas aparte y
+responde por un canal: así sigue contestando los pings mientras reinicia un servicio.
+
+| Pedido | Respuesta | Ruta de la consola |
+|---|---|---|
+| `inventory` | `inventory_result{inventory:{os, os_version, os_build, model, cpu, cores, ram, disks:[{drive,total,free}], antivirus:[{name,enabled,up_to_date}], boot, local_ip}}` | `POST /api/devices/{id}/inventory` (pide, guarda en `devices.inventory` y devuelve el equipo) |
+| `services` | `services_result{services:[{name, display, state, start, pid}]}` | `GET /api/devices/{id}/services` |
+| `service{name, action}` | `service_result{ok, state?, reason?}` | `POST /api/devices/{id}/services {"name","action"}` |
+
+- `state`: `running`, `stopped`, `starting`, `stopping`, `paused`, `other`; `start`: `auto`, `delayed`, `manual`,
+  `disabled`, `other`; `action`: `start`, `stop`, `restart`; `reason`: `not_found`, `denied`, `protected` (el servicio
+  de Open Connect: no se detiene ni se reinicia), `dependents`, `disabled`, `timeout` (30 s por paso), `failed`.
+- El inventario se pide solo al conectarse el equipo si el último tiene más de 12 h. La IP pública es `devices.last_ip`
+  (la que ve el servidor). El antivirus sale de `root/SecurityCenter2` (PowerShell, hasta 20 s; no existe en Windows
+  Server). El servidor valida todo (JSON estricto, largos, IP local válida, libre ≤ total) antes de guardarlo.
+- Auditoría: `service_action` (`service`, `action`, `state`) y `service_action_failed` (con `reason`). El inventario
+  no se audita.
+
+### Respaldos
+
+Rutas de la consola, **solo administradores**: `GET|PUT /api/backups/settings` (las contraseñas no vuelven;
+vacías = sin cambios), `POST /api/backups/test` (409 con `fingerprint` si hay que confirmar la clave SFTP),
+`POST /api/backups/run`, `GET /api/backups`, `GET /api/backups/file/{name}` y `POST /api/backups/restore`
+(JSON `{name, password}` o multipart con `file` y `password`; responde y el servidor sale con código 3 para que
+Docker o systemd lo vuelvan a arrancar).
+
+Formato `.ocbak`: `OCBAK1\n`, cabecera JSON (sal y parámetros de argon2id, tamaño de bloque) y bloques de hasta
+1 MiB cifrados con AES-256-GCM (nonce = número de bloque; datos asociados = cabecera + «es el último»). Adentro, un
+tar con `manifest.json` (versión del esquema, tablas en orden de carga), `secrets.json` y `db/<tabla>` (COPY
+binario, ordenado por la clave primaria, en una transacción de solo lectura). Restaurar: borra las tablas, aplica
+las migraciones hasta la del respaldo, vacía lo que dejan y carga en una transacción, ajusta las secuencias y migra
+a la versión actual.
+
+Auditoría: `backup_config_updated` (sin secretos), `backup_created`, `backup_failed` y `backup_restored`; las dos
+últimas avisan por webhook.
+
+### Terminal remota
+
+PowerShell o CMD en la PC, abiertos por el **servicio** (SYSTEM, sin ventana) dentro de un job de Windows:
+al cerrarse la terminal se cierra el shell con todo lo que lanzó. La abren administradores y técnicos, sin
+volver a confirmar la identidad y sin aviso al cliente (decisión del usuario, 2026-12-21). Todo en memoria:
+el servidor no guarda la salida.
+
+1. La consola pide `POST /api/devices/{id}/terminal {"shell":"powershell"|"cmd"}` → `201 {"id"}` (409 si el
+   equipo no está en línea, tiene un agente anterior a 0.15.0 o ya tiene 4 terminales abiertas).
+2. El servidor manda `terminal` por la presencia con un token de un solo uso; el equipo valida que `ws_url`
+   sea de su servidor, con TLS, y se conecta a `GET /ws/device/terminal` (token en `Authorization: Bearer`).
+3. La consola se conecta a `GET /ws/terminal/{id}` (cookie + `Origin`; solo quien la abrió, una ventana).
+   Si los dos no se unen en 60 s, se cierra.
+
+| Sentido | Mensaje |
+|---|---|
+| servidor → consola | `ready{shell, hostname}`: el equipo está conectado |
+| consola → equipo | `input{data}`: una línea o un bloque (hasta 16 KiB). El equipo lo escribe en el shell y después un comando que imprime una marca (`\x1eOC <carpeta>`) |
+| consola → equipo | `interrupt`: con tuberías no hay Ctrl+C; el equipo cierra el shell (con el job) y abre otro |
+| equipo → consola | `output{data}` (hasta 32 KiB; salida y errores por la misma tubería, en orden), `prompt{cwd}` (terminó el comando: la marca, que no se muestra), `exit{code}`, `error{message}` |
+| servidor → consola | `closed{reason}`: `console_closed`, `agent_closed`, `exit`, `timeout`, `idle` (30 min sin uso), `device_offline` (el equipo se desconectó o se revocó), `protocol_error`, `agent_error`, `server_shutdown` |
+
+En Windows, PowerShell (`-NoProfile -Command -`) y CMD (`/Q`) arrancan con `chcp 65001` para que la salida
+llegue en UTF-8. No hay pseudoconsola: los programas de pantalla completa (editores) no funcionan.
+
+## Teléfonos Android (app aparte)
+
+Solo **ver** y, si el cliente lo permite, **tocar**: sin archivos, portapapeles, terminal, procesos ni
+acceso desatendido. La app (`android/`, Kotlin, Android 12+) habla el mismo protocolo de sesión que el agente.
+
+1. **Ayuda**: si el navegador es Android (o con `?p=android`; `?p=pc` fuerza la de Windows) la página pide el
+   código y lo manda con `platform=android`. `RedeemForApp` canjea sin crear inscripción ni `.exe` y la página
+   responde con `intent://connect#Intent;scheme=openconnect;package=net.openconnect.soporte;S.server=…;S.ticket=…;S.brand=…;S.browser_fallback_url=…/android/app.apk;end`
+   (`Cache-Control: no-store`; el ticket nunca va en la dirección de la página). Por JSON (`{"code","platform":"android"}`)
+   responde `{"server","ticket"}`: la app lo usa cuando el cliente escribe el código adentro.
+2. **App**: valida que el servidor sea `https://host[:puerto]`, el cliente elige «Solo ver» o «Ver y tocar» y
+   acepta compartir la pantalla (MediaProjection, pantalla entera). `POST /api/agent/handshake` con
+   `"platform":"android"` (hostname = modelo, usuario = «Android N»); el `ws_url` tiene que ser del mismo servidor.
+   La sesión queda con `platform = android` (migración 00016).
+3. **WebSocket**: `consent{granted:true, view_only?}`; si `view_only`, el servidor descarta toda la entrada de
+   la consola y le avisa en `state{…, view_only:true}`. Video: JPEG por el canal `0x01` (lado largo ≤ 1280,
+   ~10 cuadros/s, solo cuando cambia la pantalla); `screen{width,height}` al empezar y al girar.
+4. **Control** (servicio de accesibilidad, si el cliente lo activó): `mousedown/move/up` con botón 0 → un gesto
+   (toque, toque largo o deslizamiento), botón 2 → Atrás, `wheel` → deslizar, `input{kind:"nav", code:"back"|"home"|"recents"}`
+   → acciones globales, `keydown` → texto en el campo con foco (Borrar, Enter).
+
+`GET /android/app.apk`: el APK genérico con el nombre de **Marca** (tabla de textos de `resources.arsc`) y su logo
+(PNG de 192 px), sin la firma vieja, alineado y firmado con el **esquema v2** con la clave del servidor (ECDSA
+P-256, en `settings.android_signing_key` cifrada con `TOTP_ENC_KEY`). Se arma al pedirlo y queda en memoria hasta
+que cambian el APK, el nombre o el logo (`server/internal/apk`).
+
 ### Auditoría
 
 `installer_created`, `device_enrolled`, `device_enroll_failed`, `device_online`, `device_offline`, `device_auth_failed`, `device_connect`, `device_revoked`, `device_uninstalled`, `device_replaced`, `device_sas`, `device_update` (de qué versión a cuál), `device_update_failed`. Marca: `brand_updated`, `brand_image_set`,
@@ -162,6 +282,10 @@ consola). Avisos: `webhook_added`, `webhook_removed` (con
 el dominio, nunca la URL completa). PCs: `client_deleted` (con `client_id`, `name`, `company`,
 `devices_revoked`; antes van los `device_revoked` y el fin de sus sesiones). Empresas: `company_created`,
 `company_renamed` (con `old_name`), `company_deleted` y `clients_moved` (con `client_ids` y la empresa de destino).
+Terminal: `terminal_opened` (`shell`), `terminal_command` (el comando, hasta 4 KiB; **nunca la salida**) y
+`terminal_closed` (`commands`, `seconds`, `reason`), todos con `device_id`, `hostname` y `terminal_id`.
+Procesos: `process_killed` y `process_kill_failed` (con `device_id`, `hostname`, `pid`, `name`, `path` y, si
+falló, `reason`; el nombre y la ruta los informa el equipo).
 
 ### Empresas
 

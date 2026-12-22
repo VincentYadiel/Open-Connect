@@ -8,6 +8,8 @@
 #     open-connect-docker.tar.gz (+ .sha256)   compose, setup.sh, Caddyfiles (baja la imagen)
 #     open-connect-linux-amd64.tar.gz (+ .sha256)  servidor, agente, install.sh, systemd
 #     OpenConnect.exe (+ .sha256)              el agente de Windows, suelto
+#     OpenConnect.apk (+ .sha256)              la app de Android genérica, suelta (cada
+#                                              servidor le pone su marca y su firma)
 #
 # Variables obligatorias (dónde va a estar todo):
 #   OC_IMAGE_REPO     repositorio de la imagen, ej. ghcr.io/vincentyadiel/open-connect
@@ -15,7 +17,8 @@
 # Opcional: OC_SKIP_AGENT=1 usa el agente ya compilado (solo pruebas: puede traer la
 # clave de respaldo del laboratorio).
 #
-# Necesita Go y Docker (el agente se compila con agent/build-windows.sh). La imagen la
+# Necesita Go, Docker (el agente se compila con agent/build-windows.sh) y la app ya
+# compilada (android/build-android.sh). La imagen la
 # compila y sube deploy/scripts/publish-image.sh.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -25,6 +28,8 @@ version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/agent/Cargo.toml" | head -
 rev="$(git -C "$root" rev-parse --short HEAD 2>/dev/null || echo local)"
 [[ -z "$(git -C "$root" status --porcelain 2>/dev/null)" ]] || rev="$rev-mod"
 image="$OC_IMAGE_REPO:$version"
+apk="$root/android/build/OpenConnect.apk"
+[[ -f "$apk" ]] || { echo "falta $apk: corre antes android/build-android.sh" >&2; exit 1; }
 exe="$root/agent/target/x86_64-pc-windows-gnu/release/OpenConnect.exe"
 out="$root/dist/$version"
 latest="$root/dist/latest/download"
@@ -44,6 +49,7 @@ mkdir -p "$lin/agent" "$lin/caddy"
 (cd "$root/server" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "$lin/server" ./cmd/server)
 cp "$exe" "$lin/agent/OpenConnect.exe"
 printf '%s\n' "$version" > "$lin/agent/OpenConnect.exe.version"
+cp "$apk" "$lin/agent/OpenConnect.apk"
 cp "$root/deploy/linux/install.sh" "$root/deploy/linux/open-connect.service" "$root/deploy/linux/open-connect-admin" "$lin/"
 cp "$root/deploy/scripts/init-data.sh" "$lin/"
 cp "$root"/deploy/caddy/*.Caddyfile "$lin/caddy/"
@@ -75,6 +81,7 @@ tar -C "$work" -czf "$out/open-connect-docker-$version.tar.gz" "$(basename "$doc
 
 # ---------- Agente e instalador de una línea ----------
 cp "$exe" "$out/OpenConnect-$version.exe"
+cp "$apk" "$out/OpenConnect-$version.apk"
 sed -e "s#@RELEASE_BASE@#$OC_RELEASE_BASE#g" -e "s#@IMAGE@#$image#g" -e "s#@VERSION@#$version#g" \
   "$root/deploy/get.sh" > "$out/install.sh"
 chmod 755 "$out/install.sh"
@@ -84,6 +91,7 @@ cp "$out/install.sh" "$latest/install.sh"
 cp "$out/open-connect-$version-linux-amd64.tar.gz" "$latest/open-connect-linux-amd64.tar.gz"
 cp "$out/open-connect-docker-$version.tar.gz" "$latest/open-connect-docker.tar.gz"
 cp "$out/OpenConnect-$version.exe" "$latest/OpenConnect.exe"
+cp "$out/OpenConnect-$version.apk" "$latest/OpenConnect.apk"
 for d in "$out" "$latest"; do
   (cd "$d" && for f in *; do [[ "$f" == *.sha256 ]] || sha256sum "$f" > "$f.sha256"; done)
 done

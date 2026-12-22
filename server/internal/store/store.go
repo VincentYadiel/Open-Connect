@@ -229,6 +229,7 @@ type SupportSession struct {
 	DeviceID         *string    `json:"device_id,omitempty"`      // sesión de un equipo inscrito (sin código)
 	ClientDeleted    bool       `json:"client_deleted,omitempty"` // la PC se eliminó (queda el historial)
 	OperatorName     string     `json:"operator_name"`
+	Platform         string     `json:"platform"` // windows | android
 }
 
 const sessionCols = `id::text, state, created_by, created_at, code_expires_at, code_used_at, agent_connected_at,
@@ -236,13 +237,13 @@ const sessionCols = `id::text, state, created_by, created_at, code_expires_at, c
 	(SELECT c.name FROM clients c WHERE c.id = support_sessions.client_id),
 	coalesce((SELECT c.company FROM clients c WHERE c.id = support_sessions.client_id), support_sessions.company),
 	(SELECT coalesce(o.display_name, o.username) FROM operators o WHERE o.id = support_sessions.created_by),
-	coalesce((SELECT c.deleted_at IS NOT NULL FROM clients c WHERE c.id = support_sessions.client_id), false)`
+	coalesce((SELECT c.deleted_at IS NOT NULL FROM clients c WHERE c.id = support_sessions.client_id), false), platform`
 
 func scanSession(row pgx.Row) (*SupportSession, error) {
 	var s SupportSession
 	err := row.Scan(&s.ID, &s.State, &s.CreatedBy, &s.CreatedAt, &s.CodeExpiresAt, &s.CodeUsedAt, &s.AgentConnectedAt,
 		&s.ConsentedAt, &s.ActiveAt, &s.EndedAt, &s.EndReason, &s.AgentHostname, &s.AgentUsername, &s.ClientID, &s.Note, &s.DeviceID,
-		&s.ClientName, &s.ClientCompany, &s.OperatorName, &s.ClientDeleted)
+		&s.ClientName, &s.ClientCompany, &s.OperatorName, &s.ClientDeleted, &s.Platform)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -314,6 +315,12 @@ func (s *Store) RedeemCode(ctx context.Context, codeHMAC []byte, now time.Time, 
 // ConsumeTicket usa el ticket del agente (un solo uso), guarda hostname y usuario del
 // equipo y emite un token WS (como hash).
 func (s *Store) ConsumeTicket(ctx context.Context, ticketHash []byte, now time.Time, hostname, username string, wsHash []byte, wsExpires time.Time) (string, error) {
+	return s.ConsumePlatformTicket(ctx, ticketHash, now, hostname, username, "windows", wsHash, wsExpires)
+}
+
+// ConsumePlatformTicket es ConsumeTicket anotando la plataforma del agente (windows o
+// android).
+func (s *Store) ConsumePlatformTicket(ctx context.Context, ticketHash []byte, now time.Time, hostname, username, platform string, wsHash []byte, wsExpires time.Time) (string, error) {
 	var id string
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `UPDATE agent_tickets SET used_at=$2
@@ -324,8 +331,8 @@ func (s *Store) ConsumeTicket(ctx context.Context, ticketHash []byte, now time.T
 		if err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, `UPDATE support_sessions SET agent_hostname=$2, agent_username=$3
-			WHERE id=$1 AND state='redeemed'`, id, hostname, username)
+		tag, err := tx.Exec(ctx, `UPDATE support_sessions SET agent_hostname=$2, agent_username=$3, platform=$4
+			WHERE id=$1 AND state='redeemed'`, id, hostname, username, platform)
 		if err != nil {
 			return err
 		}

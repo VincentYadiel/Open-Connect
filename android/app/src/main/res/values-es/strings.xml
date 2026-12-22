@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="control_label">Control remoto del técnico</string>
+    <string name="control_description">Permite que el técnico toque la pantalla y escriba mientras compartes la pantalla con él desde esta app. Solo funciona durante una sesión que tú aceptaste, y la terminas cuando quieras.</string>
+</resources>

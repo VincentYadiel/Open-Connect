@@ -24,7 +24,7 @@
     <h1>{{.B.HelpTitle}}</h1>
     <p class="muted">{{.B.HelpIntro}}</p>
     {{if .Error}}<p class="pub-error" role="alert">{{.Error}}</p>{{end}}
-    <p id="clock-warn" class="pub-error hidden" role="alert"></p>
+    <p id="clock-warn" class="pub-error hidden" role="alert" data-msg="La fecha de este equipo no es correcta (dice {0}; hoy es {1}). Corrígela en la configuración de fecha y hora de Windows y vuelve a abrir esta página: si no, la descarga y la conexión van a fallar."></p>
     <form method="post" action="/api/public/redeem" class="pub-form">
       <label for="code" class="sr-only">Código</label>
       <input id="code" name="code" class="code-input" inputmode="numeric" autocomplete="one-time-code"
@@ -32,6 +32,7 @@
       <button type="submit" class="primary big">Descargar el programa</button>
     </form>
     <p class="muted small">El código sirve una sola vez y vence a los pocos minutos.</p>
+    <p class="muted small"><a href="/?p=android">¿Estás en un teléfono Android?</a></p>
   </section>
 
   <section class="steps" aria-label="Qué vas a ver">
@@ -88,6 +89,6 @@
   </section>
 </main>
 
-<footer class="pub-foot muted small">{{.B.Name}} · {{.B.HelpFooter}}{{if .B.Credit}}<span class="credit">con tecnología de Open Connect</span>{{end}}</footer>
+<footer class="pub-foot muted small">{{.B.Name}} · {{.B.HelpFooter}}{{if .B.Credit}}<span class="credit">con tecnología de Open Connect</span>{{end}}<a class="lang-switch" href="{{.Lang.Href}}" lang="{{.Lang.Lang}}" hreflang="{{.Lang.Lang}}">{{.Lang.Text}}</a></footer>
 </body>
 </html>

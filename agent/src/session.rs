@@ -108,12 +108,21 @@ pub(crate) fn connect_error(e: &ureq::Error) -> String {
     let low = raw.to_lowercase();
     crate::logf!("conexión con el servidor: {raw}");
     if low.contains("not valid yet") || low.contains("expired") {
-        return "No se pudo conectar de forma segura con el servidor de soporte: la fecha y \
-                hora de este equipo no son correctas. Corrígelas (Configuración › Hora e \
-                idioma › Ajustar la hora automáticamente) y vuelve a abrir el programa."
-            .into();
+        return tr!(
+            "No se pudo conectar de forma segura con el servidor de soporte: la fecha y \
+             hora de este equipo no son correctas. Corrígelas (Configuración › Hora e \
+             idioma › Ajustar la hora automáticamente) y vuelve a abrir el programa.",
+            "Could not connect securely to the support server: this computer's date and \
+             time are wrong. Fix them (Settings › Time & language › Set time \
+             automatically) and open the program again."
+        )
+        .into();
     }
-    "No se pudo conectar con el servidor de soporte. Revisa tu conexión a Internet.".into()
+    tr!(
+        "No se pudo conectar con el servidor de soporte. Revisa tu conexión a Internet.",
+        "Could not connect to the support server. Check your Internet connection."
+    )
+    .into()
 }
 
 fn handshake(p: &Payload, hostname: &str, username: &str) -> Result<HandshakeResp, String> {
@@ -130,10 +139,17 @@ fn handshake(p: &Payload, hostname: &str, username: &str) -> Result<HandshakeRes
             .into_json()
             .map_err(|_| "respuesta inválida del servidor".to_string())?,
         Err(ureq::Error::Status(401, _)) => {
-            return Err("Este programa ya se usó o venció. Pídele al técnico un código nuevo y vuelve a descargarlo.".into());
+            return Err(tr!(
+                "Este programa ya se usó o venció. Pídele al técnico un código nuevo y vuelve a descargarlo.",
+                "This program was already used or has expired. Ask the technician for a new code and download it again."
+            )
+            .into());
         }
         Err(ureq::Error::Status(code, _)) => {
-            return Err(format!("El servidor respondió con el error {code}."));
+            return Err(tr!(
+                format!("El servidor respondió con el error {code}."),
+                format!("The server answered with error {code}.")
+            ));
         }
         Err(e) => return Err(connect_error(&e)),
     };
@@ -178,7 +194,13 @@ pub async fn run_ws<P: Platform>(
     req.headers_mut().insert("Authorization", auth);
     let (ws, _) = tokio_tungstenite::connect_async(req)
         .await
-        .map_err(|_| "No se pudo abrir la conexión de soporte.".to_string())?;
+        .map_err(|_| {
+            tr!(
+                "No se pudo abrir la conexión de soporte.",
+                "Could not open the support connection."
+            )
+            .to_string()
+        })?;
     logf!("websocket conectado");
     let (mut sink, mut stream) = ws.split();
 

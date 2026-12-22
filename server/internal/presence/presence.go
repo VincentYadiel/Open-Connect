@@ -16,6 +16,10 @@
 //	equipo → servidor  {"type":"uninstall"}                (se desinstala: el servidor lo revoca y cierra)
 //	servidor → equipo  {"type":"brand","name":"...","icon_sha256":"..."}  (marca propia; al conectarse y al cambiar)
 //	servidor → equipo  {"type":"move","server":"https://nuevo"}  (se conectó por un nombre viejo: mudarse)
+//	servidor → equipo  {"type":"processes","req":n}        (pedido con respuesta, ver Request)
+//	equipo → servidor  {"type":"processes_result","req":n,...}
+//	servidor → equipo  {"type":"kill","req":n,"pid":p,"started":ms}
+//	equipo → servidor  {"type":"kill_result","req":n,...}
 //
 // La firma cubre AuthMessage(host, nonce), así no sirve para otro servidor ni otro desafío.
 package presence
@@ -30,6 +34,7 @@ import (
 	"errors"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -37,6 +42,14 @@ import (
 
 // ErrUnknownDevice indica un equipo inexistente o revocado.
 var ErrUnknownDevice = errors.New("equipo desconocido o revocado")
+
+// ErrOffline: el equipo no está en línea (o se desconectó antes de responder).
+var ErrOffline = errors.New("el equipo no está en línea")
+
+// Respuestas a pedidos (Request): el tipo de la respuesta según el del pedido. El
+// contenido lo valida quien pidió; acá solo se entrega al que espera ese req.
+var replyTypes = map[string]string{"processes": "processes_result", "kill": "kill_result",
+	"inventory": "inventory_result", "services": "services_result", "service": "service_result"}
 
 // Status es lo que el equipo reporta de sí mismo.
 type Status struct {
@@ -72,13 +85,14 @@ type Config struct {
 	AuthTimeout  time.Duration // para responder el desafío
 	PingInterval time.Duration
 	PingTimeout  time.Duration
-	MaxMessage   int64
+	MaxMessage   int64 // hasta autenticarse
+	MaxReply     int64 // después: las respuestas (lista de procesos) son más grandes
 }
 
 // DefaultConfig devuelve valores razonables.
 func DefaultConfig(host string) Config {
 	return Config{Host: host, AuthTimeout: 10 * time.Second, PingInterval: 30 * time.Second,
-		PingTimeout: 15 * time.Second, MaxMessage: 4096}
+		PingTimeout: 15 * time.Second, MaxMessage: 4096, MaxReply: 2 << 20}
 }
 
 // AuthMessage es lo que firma el equipo.
@@ -95,6 +109,7 @@ type Hub struct {
 	mu     sync.Mutex
 	conns  map[string]*conn
 	closed bool
+	reqSeq atomic.Uint64
 }
 
 type conn struct {
@@ -103,6 +118,14 @@ type conn struct {
 	out  chan []byte
 	done chan struct{}
 	once sync.Once
+
+	pmu     sync.Mutex
+	pending map[uint64]pendingReq // pedidos esperando respuesta
+}
+
+type pendingReq struct {
+	reply string // tipo de respuesta esperado
+	ch    chan []byte
 }
 
 func (c *conn) stop() { c.once.Do(func() { close(c.done) }) }
@@ -161,6 +184,75 @@ func (h *Hub) Send(id string, v any) bool {
 		return false
 	default:
 		return false
+	}
+}
+
+// Request manda un pedido al equipo y espera su respuesta (el mensaje del tipo que
+// corresponde, con el mismo "req"), hasta que venza ctx. msg no lleva "req": lo pone
+// Request. Devuelve el mensaje crudo, sin validar, o ErrOffline si el equipo no está o
+// se desconecta antes de responder.
+func (h *Hub) Request(ctx context.Context, id string, msg map[string]any) ([]byte, error) {
+	typ, _ := msg["type"].(string)
+	reply, ok := replyTypes[typ]
+	if !ok {
+		return nil, errors.New("pedido desconocido: " + typ)
+	}
+	h.mu.Lock()
+	c := h.conns[id]
+	h.mu.Unlock()
+	if c == nil {
+		return nil, ErrOffline
+	}
+	req := h.reqSeq.Add(1)
+	ch := make(chan []byte, 1)
+	c.pmu.Lock()
+	if c.pending == nil {
+		c.pending = map[uint64]pendingReq{}
+	}
+	c.pending[req] = pendingReq{reply: reply, ch: ch}
+	c.pmu.Unlock()
+	defer func() {
+		c.pmu.Lock()
+		delete(c.pending, req)
+		c.pmu.Unlock()
+	}()
+	out := make(map[string]any, len(msg)+1)
+	for k, v := range msg {
+		out[k] = v
+	}
+	out["req"] = req
+	b, err := json.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	select {
+	case c.out <- b:
+	case <-c.done:
+		return nil, ErrOffline
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	select {
+	case r := <-ch:
+		return r, nil
+	case <-c.done:
+		return nil, ErrOffline
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// deliver entrega una respuesta al pedido que la espera. Las que llegan tarde (el
+// pedido ya venció) o sin pedido se descartan.
+func (c *conn) deliver(typ string, req uint64, b []byte) {
+	c.pmu.Lock()
+	p, ok := c.pending[req]
+	if ok && p.reply == typ {
+		delete(c.pending, req)
+	}
+	c.pmu.Unlock()
+	if ok && p.reply == typ {
+		p.ch <- b // con lugar para una: nunca bloquea
 	}
 }
 
@@ -227,6 +319,10 @@ func (h *Hub) Serve(ctx context.Context, ws *websocket.Conn, ip, host string) er
 	}
 
 	c := &conn{host: host, ws: ws, out: make(chan []byte, 8), done: make(chan struct{})}
+	// Ya autenticado: se aceptan respuestas grandes (la lista de procesos).
+	if h.cfg.MaxReply > h.cfg.MaxMessage {
+		ws.SetReadLimit(h.cfg.MaxReply)
+	}
 	h.mu.Lock()
 	if h.closed {
 		h.mu.Unlock()
@@ -358,6 +454,15 @@ func (h *Hub) readLoop(ctx context.Context, id string, c *conn) error {
 		if err != nil {
 			return err
 		}
+		if typ == websocket.MessageText {
+			if rt, req, ok := replyOf(b); ok {
+				c.deliver(rt, req, b)
+				continue
+			}
+		}
+		if int64(len(b)) > h.cfg.MaxMessage {
+			return errors.New("mensaje del equipo demasiado grande")
+		}
 		var m inMsg
 		if typ != websocket.MessageText || strictUnmarshal(b, &m) != nil || m.DeviceID != "" || m.Sig != "" {
 			return errors.New("mensaje del equipo inválido")
@@ -392,6 +497,23 @@ func (h *Hub) readLoop(ctx context.Context, id string, c *conn) error {
 		}
 		h.be.Status(ctx, id, st)
 	}
+}
+
+// replyOf reconoce una respuesta a un pedido: su tipo y su req (mayor que 0).
+func replyOf(b []byte) (string, uint64, bool) {
+	var m struct {
+		Type string `json:"type"`
+		Req  uint64 `json:"req"`
+	}
+	if json.Unmarshal(b, &m) != nil || m.Req == 0 {
+		return "", 0, false
+	}
+	for _, rt := range replyTypes {
+		if m.Type == rt {
+			return rt, m.Req, true
+		}
+	}
+	return "", 0, false
 }
 
 func validStatus(st Status) bool {

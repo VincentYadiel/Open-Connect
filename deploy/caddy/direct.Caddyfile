@@ -28,7 +28,8 @@
 }
 
 {$CONSOLE_HOST} {
-	# Las imágenes de Marca (logo y fondo) pesan hasta 5 MB; todo lo demás, 64 KB.
+	# Las imágenes de Marca (logo y fondo) pesan hasta 5 MB y un respaldo que se sube
+	# para restaurarlo, hasta 1 GB; todo lo demás, 64 KB.
 	@brandimg {
 		method PUT
 		path /api/brand/logo /api/brand/background
@@ -36,9 +37,22 @@
 	request_body @brandimg {
 		max_size 6MB
 	}
-	@small not {
-		method PUT
-		path /api/brand/logo /api/brand/background
+	@backup {
+		method POST
+		path /api/backups/restore
+	}
+	request_body @backup {
+		max_size 1025MB
+	}
+	@small {
+		not {
+			method PUT
+			path /api/brand/logo /api/brand/background
+		}
+		not {
+			method POST
+			path /api/backups/restore
+		}
 	}
 	request_body @small {
 		max_size 64KB

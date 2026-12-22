@@ -45,11 +45,15 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::NotFound => write!(
+            Error::NotFound => f.write_str(tr!(
+                "El programa no tiene datos de conexión (descárgalo de nuevo).",
+                "The program has no connection data (download it again)."
+            )),
+            Error::Invalid(m) => write!(
                 f,
-                "el programa no tiene datos de conexión (descárgalo de nuevo)"
+                "{}: {m}",
+                tr!("Datos de conexión inválidos", "Invalid connection data")
             ),
-            Error::Invalid(m) => write!(f, "datos de conexión inválidos: {m}"),
         }
     }
 }

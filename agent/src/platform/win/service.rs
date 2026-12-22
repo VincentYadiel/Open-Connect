@@ -279,8 +279,10 @@ fn create_service(exe: &std::path::Path) -> Result<(), String> {
         .map_err(|e| format!("crear el servicio: {e}"))?),
     };
     unsafe {
-        let mut text =
-            wide("Acceso remoto de soporte de Open Connect. Se desinstala desde Aplicaciones.");
+        let mut text = wide(tr!(
+            "Acceso remoto de soporte de Open Connect. Se desinstala desde Aplicaciones.",
+            "Open Connect remote support access. Uninstall it from Apps."
+        ));
         let desc = SERVICE_DESCRIPTIONW {
             lpDescription: PWSTR(text.as_mut_ptr()),
         };
@@ -424,7 +426,10 @@ fn set_brand_values(key: HKEY, name: &str, icon: Option<&std::path::Path>) {
     reg_set_str(
         key,
         "DisplayName",
-        &format!("{name} (acceso remoto de soporte)"),
+        &tr!(
+            format!("{name} (acceso remoto de soporte)"),
+            format!("{name} (remote support access)")
+        ),
     );
     reg_set_str(key, "Publisher", name);
     let icon = icon.map(|p| p.to_path_buf()).unwrap_or_else(installed_exe);
@@ -854,6 +859,32 @@ impl ServiceHost for Host {
     }
     fn apply_update(&self, exe: &[u8], version: &str) -> Result<(), String> {
         apply_update(exe, version)
+    }
+    fn list_processes(&self) -> Result<crate::processes::Snapshot, String> {
+        super::processes::list()
+    }
+    fn kill_process(
+        &self,
+        pid: u32,
+        started: i64,
+    ) -> Result<crate::processes::Target, (crate::processes::KillError, crate::processes::Target)> {
+        super::processes::kill(pid, started)
+    }
+    fn spawn_shell(&self, kind: &str) -> Result<crate::terminal::Shell, String> {
+        super::shell::spawn(kind)
+    }
+    fn inventory(&self, server: &str) -> Result<crate::inventory::Inventory, String> {
+        super::sysinfo::inventory(server)
+    }
+    fn list_services(&self) -> Result<Vec<crate::inventory::ServiceInfo>, String> {
+        super::sysinfo::list_services()
+    }
+    fn service_action(
+        &self,
+        name: &str,
+        action: crate::inventory::Action,
+    ) -> Result<crate::inventory::State, crate::inventory::ServiceError> {
+        super::sysinfo::service_action(name, action)
     }
 
     fn console_user(&self) -> Option<String> {

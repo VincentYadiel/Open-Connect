@@ -27,7 +27,19 @@ type Handshake struct {
 
 // AgentHandshake canjea el ticket del agente por un token WS y registra el equipo.
 func (s *Service) AgentHandshake(ctx context.Context, ticket, hostname, username, ip string) (*Handshake, error) {
+	return s.PlatformHandshake(ctx, ticket, hostname, username, "", ip)
+}
+
+// PlatformHandshake es AgentHandshake con la plataforma del agente: "" o "windows" (el
+// programa de Windows) o "android" (la app; hostname es el modelo del teléfono).
+func (s *Service) PlatformHandshake(ctx context.Context, ticket, hostname, username, platform, ip string) (*Handshake, error) {
 	now := s.now()
+	if platform == "" {
+		platform = "windows"
+	}
+	if platform != "windows" && platform != "android" {
+		return nil, ErrBadInput
+	}
 	if !s.publicAllowed(ip) {
 		return nil, ErrRateLimited
 	}
@@ -46,7 +58,7 @@ func (s *Service) AgentHandshake(ctx context.Context, ticket, hostname, username
 	}
 	wh, _ := tokens.Hash(ws)
 	exp := now.Add(s.Cfg.WSTokenTTL)
-	id, err := s.Store.ConsumeTicket(ctx, th, now, hostname, username, wh, exp)
+	id, err := s.Store.ConsumePlatformTicket(ctx, th, now, hostname, username, platform, wh, exp)
 	if errors.Is(err, store.ErrNotFound) {
 		s.publicFail(ip)
 		s.audit(ctx, store.AuditEvent{Type: "agent_handshake_failed", Actor: "agent", IP: optIP(ip)})
@@ -56,7 +68,7 @@ func (s *Service) AgentHandshake(ctx context.Context, ticket, hostname, username
 		return nil, err
 	}
 	s.audit(ctx, store.AuditEvent{Type: "agent_handshake", Actor: "agent", SessionID: &id, IP: optIP(ip),
-		Meta: map[string]any{"hostname": hostname, "win_user": username}})
+		Meta: map[string]any{"hostname": hostname, "win_user": username, "platform": platform}})
 	return &Handshake{SessionID: id, WSToken: ws, ExpiresAt: exp}, nil
 }
 

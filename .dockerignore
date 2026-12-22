@@ -7,3 +7,5 @@ agent/target/
 server/bin/
 **/*.test
 **/*.out
+android/app/build/
+android/.gradle/

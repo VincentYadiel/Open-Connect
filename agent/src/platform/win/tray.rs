@@ -20,13 +20,13 @@ pub struct Tray {
 
 pub fn tip_text(operator: Option<&str>) -> String {
     match operator {
-        Some(name) => format!(
-            "{} · {name} está conectado a este equipo",
-            crate::brand::name()
+        Some(name) => tr!(
+            format!("{} · {name} está conectado a este equipo", crate::brand::name()),
+            format!("{} · {name} is connected to this computer", crate::brand::name())
         ),
-        None => format!(
-            "{} · Un técnico está conectado a este equipo",
-            crate::brand::name()
+        None => tr!(
+            format!("{} · Un técnico está conectado a este equipo", crate::brand::name()),
+            format!("{} · A technician is connected to this computer", crate::brand::name())
         ),
     }
 }

@@ -1,0 +1,58 @@
+{{define "mark"}}{{if .LogoURL}}<img class="brand-logo" src="{{.LogoURL}}" alt="">{{else}}<span class="brand-mark">{{.Initials}}</span>{{end}}{{end}}<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{.B.Name}} · Soporte remoto</title>
+<link rel="stylesheet" href="{{asset "style.css"}}">
+<link rel="stylesheet" href="{{asset "public.css"}}">
+<link rel="stylesheet" href="/brand.css">
+</head>
+<body class="public android">
+<header class="pub-head">
+  <div class="pub-head-in">
+    {{template "mark" .B}}
+    <span class="brand-name">{{.B.Name}}</span>
+    <span class="pub-tag">Soporte remoto</span>
+  </div>
+</header>
+
+<main class="pub-main">
+  <section class="card pub-card">
+  {{if .Open}}
+    <h1>Código aceptado</h1>
+    <p class="muted">Falta un paso: abrir la app de {{.B.Name}} en este teléfono.</p>
+    <ol class="and-steps">
+      <li>
+        <strong>Solo la primera vez:</strong> descarga la app e instálala.
+        <a class="button ghost big" id="and-download" href="/android/app.apk">Descargar la app</a>
+        <span class="muted small">Si Android avisa que es una app de fuera de Play Store, permite instalarla desde el navegador.</span>
+      </li>
+      <li>
+        <strong>Abre la app</strong> para conectarte con el técnico.
+        <a class="button primary big" id="and-open" href="{{.OpenURL}}">Abrir la app</a>
+        <span class="muted small">El enlace sirve una sola vez y vence en 15 minutos. Si vence, pide otro código.</span>
+      </li>
+    </ol>
+    <p class="muted small">En la app eliges si el técnico solo ve tu pantalla o también puede tocarla. Puedes terminar cuando quieras.</p>
+  {{else}}
+    <h1>{{.B.HelpTitle}}</h1>
+    <p class="muted">Escribe el código que te dio el técnico para compartir la pantalla de este teléfono.</p>
+    {{if .Error}}<p class="pub-error" role="alert">{{.Error}}</p>{{end}}
+    <form method="post" action="/api/public/redeem" class="pub-form">
+      <input type="hidden" name="platform" value="android">
+      <label for="code" class="sr-only">Código</label>
+      <input id="code" name="code" class="code-input" inputmode="numeric" autocomplete="one-time-code"
+             maxlength="9" placeholder="000 000" required autofocus>
+      <button type="submit" class="primary big">Continuar</button>
+    </form>
+    <p class="muted small">El código sirve una sola vez y vence a los pocos minutos.</p>
+  {{end}}
+  </section>
+  <p class="muted small and-switch"><a href="/?p=pc">¿Estás en una computadora? Ir a la página para Windows</a></p>
+</main>
+
+<footer class="pub-foot muted small">{{.B.Name}} · {{.B.HelpFooter}}{{if .B.Credit}}<span class="credit">con tecnología de Open Connect</span>{{end}}<a class="lang-switch" href="{{.Lang.Href}}" lang="{{.Lang.Lang}}" hreflang="{{.Lang.Lang}}">{{.Lang.Text}}</a></footer>
+</body>
+</html>

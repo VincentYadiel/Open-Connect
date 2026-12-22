@@ -48,6 +48,19 @@ func TestWebhooksAPI(t *testing.T) {
 	if list.Code != 200 || strings.Contains(list.Body.String(), "SECRETO") {
 		t.Fatalf("lista: %s", list.Body)
 	}
+	// Idioma de los avisos: por defecto español; se cambia a inglés (solo administradores).
+	if !strings.Contains(w.Body.String(), `"lang":"es"`) {
+		t.Fatalf("idioma por defecto: %s", w.Body)
+	}
+	if w := h.do("PUT", "consola.test", "/api/webhooks/"+itoa(id)+"/lang", map[string]string{"lang": "en"}, withCookie(tech), o); w.Code != 403 {
+		t.Fatalf("idioma, técnico: %d", w.Code)
+	}
+	if w := h.do("PUT", "consola.test", "/api/webhooks/"+itoa(id)+"/lang", map[string]string{"lang": "fr"}, withCookie(admin), o); w.Code != 400 {
+		t.Fatalf("idioma inválido: %d", w.Code)
+	}
+	if w := h.do("PUT", "consola.test", "/api/webhooks/"+itoa(id)+"/lang", map[string]string{"lang": "en"}, withCookie(admin), o); w.Code != 200 || !strings.Contains(w.Body.String(), `"lang":"en"`) {
+		t.Fatalf("idioma: %d %s", w.Code, w.Body)
+	}
 	// Sin envío de avisos en este servidor de prueba: 503 al probar.
 	if w := h.do("POST", "consola.test", "/api/webhooks/"+itoa(id)+"/test", nil, withCookie(admin), o); w.Code != 503 {
 		t.Fatalf("probar: %d", w.Code)
@@ -62,6 +75,9 @@ func TestWebhooksAPI(t *testing.T) {
 	}
 	if w := h.do("GET", "consola.test", "/api/account/webhook", nil, withCookie(tech)); !strings.Contains(w.Body.String(), `"kind":"discord"`) {
 		t.Fatalf("propio: %s", w.Body)
+	}
+	if w := h.do("PUT", "consola.test", "/api/account/webhook/lang", map[string]string{"lang": "en"}, withCookie(tech), o); w.Code != 200 || !strings.Contains(w.Body.String(), `"lang":"en"`) {
+		t.Fatalf("idioma propio: %d %s", w.Code, w.Body)
 	}
 	if w := h.do("DELETE", "consola.test", "/api/account/webhook", nil, withCookie(tech), o); w.Code != 204 {
 		t.Fatalf("quitar propio: %d", w.Code)

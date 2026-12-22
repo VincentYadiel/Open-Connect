@@ -12,18 +12,23 @@
 // Conversiones, mapa de teclas y copia con pitch solo se usan en Windows.
 #![cfg_attr(not(windows), allow(dead_code))]
 
+#[macro_use]
+mod lang;
 mod brand;
 mod convert;
 mod device;
 mod files;
 mod frame;
+mod inventory;
 mod keymap;
 mod log;
 mod overlay;
 mod platform;
+mod processes;
 mod protocol;
 mod screens;
 mod session;
+mod terminal;
 mod transfers;
 mod update;
 
@@ -113,7 +118,10 @@ fn main() {
         match platform::install(&payload) {
             Ok(()) => {
                 logf!("instalado; la sesión la atiende el servicio");
-                platform.notify(&format!("{} se instaló correctamente.", brand::name()));
+                platform.notify(&tr!(
+                    format!("{} se instaló correctamente.", brand::name()),
+                    format!("{} was installed successfully.", brand::name())
+                ));
                 std::process::exit(0);
             }
             Err(e) => logf!("instalación: {e}"),

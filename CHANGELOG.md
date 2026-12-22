@@ -5,6 +5,72 @@ el instalador de una línea, los paquetes Docker y Linux y el agente de Windows.
 servidor, vuelve a correr el instalador de una línea; las PCs instaladas se actualizan desde la
 consola («Actualizar»).
 
+## 0.17.0
+
+- **Español e inglés en todo**:
+  - **Consola y página de ayuda**: en el idioma del navegador (inglés si no es español). Se cambia con el
+    enlace «English» / «Español» de la ayuda y del ingreso, o en la consola desde **Mi cuenta › Idioma**; queda
+    guardado en ese navegador. Los mensajes de error del servidor también se traducen.
+  - **Programa de Windows** (aviso de permiso, barra de sesión, ícono junto al reloj, avisos, entrada en
+    Aplicaciones, carpetas del explorador) y **app de Android**: en el idioma de Windows o del teléfono.
+  - Los textos de la ayuda que cambiaste en **Marca** se muestran tal cual en los dos idiomas; los que siguen
+    con su valor por defecto, traducidos.
+  - **Avisos por webhook**: cada webhook (los generales y el propio de Mi cuenta) tiene su idioma. Se elige al
+    agregarlo y se cambia después sin volver a cargar la dirección; los que ya estaban siguen en español.
+- La **app de Android** viene en la imagen Docker y en el paquete Linux: se instala y se actualiza con el servidor.
+- Arreglos de los respaldos: la contraseña de los respaldos se perdía al guardar con un destino que tiene su
+  propia contraseña (FTP, carpeta de red, SFTP); con Cloudflare delante, un fallo al probar el destino se veía
+  como «error 502» sin el motivo (ahora los fallos de equipos y destinos responden 422).
+- Seguridad: Go 1.27.5 y otra librería para los respaldos en carpetas de red (GO-2026-5051 y seis fallas de la
+  biblioteca estándar de Go).
+- Para el programa y la app en inglés, actualiza las PCs al agente 0.17.0 («Actualizar» en la consola).
+
+## 0.16.0
+
+- **Inventario de cada PC**: en la ficha, Windows (edición, versión y compilación), equipo, procesador y
+  núcleos, memoria, espacio libre de cada disco (en naranja si queda menos del 10 %), antivirus (activo y al
+  día, o no), último reinicio, IP local e IP pública. Se actualiza solo cuando la PC se conecta (si el último
+  tiene más de 12 horas) y con «Actualizar»; se sigue viendo con la PC apagada.
+- **Servicios de Windows**: pestaña nueva en la ficha, con búsqueda y filtro (en ejecución / detenidos);
+  **Iniciar**, **Detener** y **Reiniciar** para administradores y técnicos, cada acción en la auditoría
+  (`service_action`, o `service_action_failed`). El servicio de Open Connect no se puede detener desde ahí.
+- **Respaldos automáticos** (página **Respaldos**, administradores): cada día a la hora que elijas, a la
+  carpeta del servidor, a una carpeta de red (Windows/Samba), FTP o FTPS, SFTP o S3 (Amazon, Backblaze,
+  Wasabi, MinIO…). Llevan la base entera y las claves del servidor, **cifrados con tu contraseña**. Se guardan
+  los últimos N; «Respaldar ahora», «Probar conexión» y descargar; si uno falla, avisa por webhook.
+- **Restaurar** desde la consola (uno del destino o un archivo subido; solo de este mismo servidor) o con
+  `server admin restore` (también para pasar todo a un servidor nuevo, con sus claves). Sirve con respaldos de
+  versiones anteriores.
+- Inventario y servicios necesitan el agente 0.16.0 («Actualizar» en la consola).
+
+## 0.15.0
+
+- **Procesos de cada PC**: la ficha de la PC tiene ahora dos pestañas, **Sesiones** y **Procesos**. Procesos
+  muestra lo que corre en el equipo (nombre, ruta, PID, usuario, CPU, memoria y desde cuándo), con el uso
+  total de CPU y memoria, búsqueda y orden por columna; se actualiza cada 5 s mientras está abierta. No hace
+  falta conectarse a la pantalla: lo responde el servicio, sin que el cliente vea nada.
+- **Terminar un proceso** (solo administradores): pide confirmación y queda en la auditoría
+  (`process_killed`, o `process_kill_failed` si no se pudo). El agente no termina los procesos críticos de
+  Windows (terminarlos apaga el equipo con pantalla azul) ni a sí mismo, y comprueba que el PID siga siendo
+  del mismo proceso que se vio en la lista.
+- **Terminal remota**: tercera pestaña de la ficha. Abre PowerShell o CMD en la PC, como administrador de
+  Windows (SYSTEM), sin que el cliente vea nada. Un comando por línea, con la carpeta en el prompt, historial
+  con ↑ y ↓, «Detener (Ctrl+C)» para cortar lo que corre (abre una terminal nueva) y «Limpiar». La pueden
+  usar administradores y técnicos; **cada comando queda en la auditoría** (`terminal_command`, sin la
+  salida), igual que la apertura y el cierre. Se cierra sola si el equipo se desconecta o tras 30 min sin
+  uso. No sirve para programas de pantalla completa (editores como `vim`).
+- **Teléfonos Android** (12 o más nuevo): app aparte, solo para **ver la pantalla** o, si el cliente lo
+  permite, **tocarla**. Si la página de ayuda se abre en un Android, pide el código y ofrece «Descargar la
+  app» (la primera vez) y «Abrir la app»; en la app el cliente elige «Solo ver» o «Ver y tocar» (para tocar,
+  Android pide activar el control en Accesibilidad una vez: la app guía). En la consola la sesión lleva un
+  ícono de teléfono y el visor tiene Atrás, Inicio y Recientes (clic = tocar, arrastrar = deslizar, la rueda
+  desplaza, clic derecho = Atrás, el teclado escribe en el campo con foco). Sin acceso desatendido: Android
+  pide permiso para compartir la pantalla en cada sesión.
+- **La app lleva tu marca**: cada servidor arma el APK con el nombre y el logo de **Marca** y lo firma con su
+  propia clave (se crea sola y se guarda en la base, cifrada). Sin herramientas de Android en el servidor.
+- Procesos y terminal necesitan el agente 0.15.0: en las PCs con uno anterior, la pestaña pide actualizarlo
+  («Actualizar» en la consola).
+
 ## 0.13.1
 
 - **Agente**: `serde_json` 1.0.157, que corrige tres fallas publicadas el 2026-12-06 en la 1.0.154

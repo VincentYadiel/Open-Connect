@@ -24,10 +24,12 @@ type brandView struct {
 	Credit                  bool
 }
 
-func viewOf(b brand.Brand) brandView {
+// Los textos de la ayuda que siguen con su valor por defecto se muestran en el idioma
+// del pedido; los que escribió el administrador, tal cual.
+func viewOf(b brand.Brand, lang string) brandView {
 	v := brandView{
-		Name: b.ProductName(), Initials: b.Initials(), HelpTitle: b.HelpTitleText(), HelpIntro: b.HelpIntroText(),
-		HelpFooter: b.HelpFooterText(), ExeName: b.ExeName(), Credit: b.CreditVisible(),
+		Name: b.ProductName(), Initials: b.Initials(), HelpTitle: tr(lang, b.HelpTitleText()), HelpIntro: tr(lang, b.HelpIntroText()),
+		HelpFooter: tr(lang, b.HelpFooterText()), ExeName: b.ExeName(), Credit: b.CreditVisible(),
 	}
 	if b.LogoSHA != "" {
 		v.LogoURL = "/brand/logo?v=" + b.LogoSHA

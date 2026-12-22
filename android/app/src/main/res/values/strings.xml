@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Inglés por defecto; values-es/ tiene el español. app_name lo cambia el servidor
+     (marca propia) y no se traduce. -->
+<resources>
+    <string name="app_name" translatable="false">Open Connect</string>
+    <string name="control_label">Technician remote control</string>
+    <string name="control_description">Lets the technician touch the screen and type while you share your screen with them from this app. It only works during a session you accepted, and you can end it whenever you want.</string>
+</resources>

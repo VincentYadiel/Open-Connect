@@ -116,6 +116,8 @@ type hub struct {
 	op   string
 	// Portapapeles: ráfaga máxima por sentido.
 	clipToDevice, clipFromDevice clipRate
+	// viewOnly: el cliente aceptó «solo ver» (app de Android): la entrada se descarta.
+	viewOnly bool
 }
 
 type peer struct {
@@ -257,6 +259,8 @@ type stateMsg struct {
 	Console *bool  `json:"console,omitempty"`
 	// Operator es el nombre del técnico conectado (solo hacia el agente).
 	Operator string `json:"operator,omitempty"`
+	// ViewOnly: el cliente aceptó solo ver (hacia la consola).
+	ViewOnly bool `json:"view_only,omitempty"`
 }
 
 type endedMsg struct {
@@ -354,10 +358,11 @@ func (r *Relay) ServeConsole(conn *websocket.Conn, sessionID string, operatorID 
 	h.opID, h.op = operatorID, operator
 	state := h.state
 	agent := h.agent
+	viewOnly := h.viewOnly
 	h.mu.Unlock()
 
 	r.ev.ConsoleAttached(p.ctx, sessionID, operatorID, operator)
-	h.sendTo(p, stateMsg{Type: "state", State: state, Agent: boolp(agent != nil)})
+	h.sendTo(p, stateMsg{Type: "state", State: state, Agent: boolp(agent != nil), ViewOnly: viewOnly})
 	if agent != nil {
 		h.sendTo(agent, stateMsg{Type: "state", State: state, Console: boolp(true), Operator: displayName})
 	}
@@ -549,9 +554,11 @@ func (e *readErr) Error() string { return e.reason + ": " + e.err.Error() }
 type agentMsg struct {
 	Type    string `json:"type"`
 	Granted *bool  `json:"granted,omitempty"` // consent
-	Width   int    `json:"width,omitempty"`   // screen
-	Height  int    `json:"height,omitempty"`  // screen
-	Reason  string `json:"reason,omitempty"`  // end
+	// ViewOnly (consent, app de Android): el cliente aceptó solo ver.
+	ViewOnly *bool  `json:"view_only,omitempty"`
+	Width    int    `json:"width,omitempty"`  // screen
+	Height   int    `json:"height,omitempty"` // screen
+	Reason   string `json:"reason,omitempty"` // end
 }
 
 type screenMsg struct {
@@ -657,12 +664,14 @@ func (r *Relay) readAgent(h *hub, p *peer) error {
 			if err := r.ev.Consented(p.ctx, h.id); err != nil {
 				return &readErr{ReasonProtocol, err}
 			}
+			viewOnly := m.ViewOnly != nil && *m.ViewOnly
 			h.mu.Lock()
 			h.state = StateConsented
+			h.viewOnly = viewOnly
 			console = h.console
 			h.mu.Unlock()
 			msg := stateMsg{Type: "state", State: StateConsented}
-			h.sendTo(console, msg)
+			h.sendTo(console, stateMsg{Type: "state", State: StateConsented, ViewOnly: viewOnly})
 			h.sendTo(p, msg)
 			h.maybeActivate()
 		case "screen":
@@ -714,6 +723,12 @@ func (in *Input) Validate() error {
 		}
 		if (in.X != nil && !unit(in.X)) || (in.Y != nil && !unit(in.Y)) {
 			return errors.New("rueda inválida")
+		}
+	case "nav":
+		// Botones de Android: Atrás, Inicio y Recientes.
+		if in.Code != "back" && in.Code != "home" && in.Code != "recents" || in.X != nil || in.Y != nil ||
+			in.Button != nil || in.Key != "" || in.DX != nil || in.DY != nil {
+			return errors.New("navegación inválida")
 		}
 	case "keydown", "keyup":
 		if in.Code == "" || len(in.Code) > 32 || in.Key == "" || len([]rune(in.Key)) > 32 || in.X != nil || in.Y != nil {
@@ -811,10 +826,11 @@ func (r *Relay) readConsole(h *hub, p *peer) error {
 				return err
 			}
 			h.mu.Lock()
-			state, agent := h.state, h.agent
+			state, agent, viewOnly := h.state, h.agent, h.viewOnly
 			h.mu.Unlock()
 			// Compuerta de consentimiento: sin consentimiento, la entrada se descarta.
-			if state != StateConsented && state != StateActive {
+			// Tampoco pasa si el cliente aceptó solo ver.
+			if (state != StateConsented && state != StateActive) || viewOnly {
 				continue
 			}
 			h.sendTo(agent, m) // se re-serializa: solo viajan campos validados

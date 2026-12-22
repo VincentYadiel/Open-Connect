@@ -191,6 +191,15 @@ servidor y de una versión mayor.
 > aceptan actualizaciones (hay que reinstalarlas con un código). Si se pierde
 > `totp_enc_key`, los administradores tienen que volver a configurar su TOTP.
 
+## App de Android
+
+La página de ayuda abierta en un teléfono Android ofrece la app (`/android/app.apk`). El
+servidor la arma a partir de `OpenConnect.apk` (junto al agente) con el nombre y el logo de
+**Marca**, y la firma con su propia clave: se crea la primera vez y se guarda **en la base**,
+cifrada con `totp_enc_key`. Android solo deja actualizar la app con la misma firma: si se
+pierde la base o `totp_enc_key`, los teléfonos tienen que desinstalar la app y volver a
+bajarla. Compilar la app (para desarrollar): `android/build-android.sh`.
+
 ## Cambiar de dominio
 
 Los dominios se pueden cambiar sin reinstalar las PCs:
@@ -296,6 +305,44 @@ y el agente y reinicia (las migraciones corren solas). `OC_RECONFIGURE=1` vuelve
 
 ## Respaldos
 
-- La carpeta de datos (sobre todo `secrets/`).
-- La base de datos: `docker compose exec -T postgres pg_dump -U soporte soporte > respaldo.sql`, desde la carpeta
-  del compose (`/opt/open-connect/docker` si se instaló en una línea).
+En la consola, **Respaldos** (administradores): destino, hora del respaldo diario, cuántos se
+guardan y la **contraseña** con la que se cifran. Cada respaldo (`openconnect-AAAAMMDD-HHMMSS.ocbak`)
+lleva la base entera y las claves del servidor (`pepper`, `totp_enc_key`, `update_signing_key`):
+con él y su contraseña se rearma el servidor. **Guarda la contraseña fuera del servidor.**
+
+- **Destinos**: la carpeta del servidor (`BACKUP_DIR`: `<datos>/backups` con Docker,
+  `/var/lib/open-connect/backups` sin Docker), una carpeta de red (SMB: Windows o Samba), FTP o FTPS,
+  SFTP (la primera vez «Probar conexión» muestra la huella del servidor para confirmarla) y S3 o
+  compatible (Amazon, Backblaze B2, Wasabi, MinIO; con MinIO marca «bucket en la ruta»). Conviene
+  que no sea solo la carpeta del servidor: si se pierde el servidor, se pierden con él.
+- Si un respaldo falla, avisa a los webhooks de **Avisos** y la página muestra el error.
+- Los respaldos hechos antes de la 0.16.0 con `pg_dump` siguen sirviendo (`psql < respaldo.sql`).
+
+### Restaurar
+
+- **Desde la consola** (mismo servidor: por ejemplo, para volver a ayer): elige uno de la lista o sube
+  el archivo, escribe su contraseña y confirma. El servidor reemplaza la base y se reinicia solo.
+  Respaldos de otro servidor (otras claves) se rechazan: usa el comando.
+- **Con el comando** (también para pasar a un servidor nuevo): instala Open Connect en el servidor
+  nuevo y después, con el servidor detenido:
+
+```bash
+# Docker (desde la carpeta del compose; <datos> = SOPORTE_DATA_DIR de .env)
+docker compose stop server
+docker compose run --rm --no-deps --user 0 -v /ruta/openconnect-….ocbak:/r.ocbak:ro \
+  -v <datos>/secrets:/restore-secrets server admin restore --file /r.ocbak --secrets-dir /restore-secrets
+docker compose up -d --force-recreate server
+
+# Sin Docker
+sudo systemctl stop open-connect
+sudo open-connect-admin restore --file /ruta/openconnect-….ocbak --secrets-dir /etc/open-connect/secrets
+sudo systemctl start open-connect
+```
+
+Pide la contraseña del respaldo (o `OC_BACKUP_PASSWORD`). Restaura la base (también de una versión
+anterior: después aplica las migraciones) y, con `--secrets-dir`, deja las claves del respaldo, así
+siguen sirviendo los TOTP, los avisos, la app de Android y las actualizaciones de las PCs. Si el
+dominio es el mismo, las PCs se reconectan solas.
+
+Un respaldo a mano: `docker compose exec server /server admin backup --out /backups/openconnect-AAAAMMDD-HHMMSS-manual.ocbak`
+(sin Docker: `sudo open-connect-admin backup --out /ruta/archivo.ocbak`).

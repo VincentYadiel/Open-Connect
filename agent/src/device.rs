@@ -253,6 +253,26 @@ pub trait ServiceHost: Send + Sync + 'static {
     /// Muestra la marca nueva donde Windows la usa (Aplicaciones). `icon`: el .ico
     /// propio ya guardado en la carpeta de datos, o None para el de Open Connect.
     fn apply_brand(&self, b: &crate::brand::Brand, icon: Option<&Path>) -> Result<(), String>;
+    /// Procesos del equipo con su uso de CPU (mide durante ~0,5 s).
+    fn list_processes(&self) -> Result<crate::processes::Snapshot, String>;
+    /// Termina el proceso `pid` si sigue siendo el que empezó en `started` (ms Unix).
+    fn kill_process(
+        &self,
+        pid: u32,
+        started: i64,
+    ) -> Result<crate::processes::Target, (crate::processes::KillError, crate::processes::Target)>;
+    /// Abre un shell (powershell o cmd) para la terminal remota.
+    fn spawn_shell(&self, kind: &str) -> Result<crate::terminal::Shell, String>;
+    /// Inventario del equipo (`server`: para saber la IP local con la que sale).
+    fn inventory(&self, server: &str) -> Result<crate::inventory::Inventory, String>;
+    /// Servicios de Windows.
+    fn list_services(&self) -> Result<Vec<crate::inventory::ServiceInfo>, String>;
+    /// Iniciar, detener o reiniciar un servicio; devuelve su estado final.
+    fn service_action(
+        &self,
+        name: &str,
+        action: crate::inventory::Action,
+    ) -> Result<crate::inventory::State, crate::inventory::ServiceError>;
 }
 
 #[derive(Deserialize)]
@@ -273,6 +293,32 @@ enum ServerMsg {
     /// El equipo se conectó por un nombre viejo del servidor: el nombre nuevo.
     Move {
         server: String,
+    },
+    /// Pedido de la lista de procesos (se responde con el mismo req).
+    Processes {
+        req: u64,
+    },
+    /// Abrir una terminal remota.
+    Terminal(crate::terminal::TerminalMsg),
+    /// Inventario del equipo.
+    Inventory {
+        req: u64,
+    },
+    /// Lista de servicios.
+    Services {
+        req: u64,
+    },
+    /// Acción sobre un servicio.
+    Service {
+        req: u64,
+        name: String,
+        action: String,
+    },
+    /// Terminar un proceso.
+    Kill {
+        req: u64,
+        pid: u32,
+        started: i64,
     },
     #[serde(other)]
     Unknown,
@@ -454,8 +500,13 @@ async fn presence_once(
 
     let mut status = tokio::time::interval(Duration::from_secs(15));
     status.tick().await;
+    // Respuestas de tareas que corren aparte (inventario, servicios).
+    let (out_tx, mut out_rx) = tokio::sync::mpsc::unbounded_channel::<String>();
     loop {
         tokio::select! {
+            Some(m) = out_rx.recv() => {
+                sink.send(Message::text(m)).await.map_err(|e| e.to_string())?;
+            }
             // El servidor manda ping cada 30 s; sin nada en 90 s, la conexión está muerta.
             r = tokio::time::timeout(Duration::from_secs(90), stream.next()) => {
                 let msg = match r {
@@ -523,6 +574,80 @@ async fn presence_once(
                         Ok(None) => {}
                         Err(e) => logf!("presencia: marca rechazada: {e}"),
                     }
+                    continue;
+                }
+                // Inventario y servicios pueden tardar (PowerShell, reiniciar un servicio):
+                // corren aparte y la respuesta vuelve por `out`, así la presencia sigue
+                // contestando los pings del servidor.
+                if let ServerMsg::Inventory { req } = parsed {
+                    let (h, server, out) = (host.clone(), cfg.server.clone(), out_tx.clone());
+                    tokio::spawn(async move {
+                        let r = tokio::task::spawn_blocking(move || h.inventory(&server))
+                            .await
+                            .unwrap_or_else(|e| Err(e.to_string()));
+                        let _ = out.send(crate::inventory::inventory_json(req, r));
+                    });
+                    continue;
+                }
+                if let ServerMsg::Services { req } = parsed {
+                    let (h, out) = (host.clone(), out_tx.clone());
+                    tokio::spawn(async move {
+                        let r = tokio::task::spawn_blocking(move || h.list_services())
+                            .await
+                            .unwrap_or_else(|e| Err(e.to_string()));
+                        let _ = out.send(crate::inventory::services_json(req, r));
+                    });
+                    continue;
+                }
+                if let ServerMsg::Service { req, name, action } = parsed {
+                    use crate::inventory::{Action, ServiceError, valid_service_name};
+                    let (h, out) = (host.clone(), out_tx.clone());
+                    tokio::spawn(async move {
+                        let r = match (Action::parse(&action), valid_service_name(&name)) {
+                            (Some(a), true) => {
+                                logf!("presencia: servicio {name}: {action}");
+                                let n = name.clone();
+                                tokio::task::spawn_blocking(move || h.service_action(&n, a))
+                                    .await
+                                    .unwrap_or_else(|e| Err(ServiceError::Failed(e.to_string())))
+                            }
+                            _ => Err(ServiceError::NotFound),
+                        };
+                        if let Err(e) = &r {
+                            logf!("presencia: servicio {name}: {e:?}");
+                        }
+                        let _ = out.send(crate::inventory::service_json(req, r));
+                    });
+                    continue;
+                }
+                if let ServerMsg::Terminal(m) = parsed {
+                    // En su propia tarea: la presencia sigue atendiendo órdenes.
+                    tokio::spawn(crate::terminal::run(cfg.server.clone(), m, host.clone()));
+                    continue;
+                }
+                if let ServerMsg::Processes { req } = parsed {
+                    let h = host.clone();
+                    let r = tokio::task::spawn_blocking(move || h.list_processes())
+                        .await
+                        .unwrap_or_else(|e| Err(e.to_string()));
+                    if let Err(e) = &r {
+                        logf!("presencia: no se pudieron listar los procesos: {e}");
+                    }
+                    let m = crate::processes::result_json(req, r);
+                    sink.send(Message::text(m)).await.map_err(|e| e.to_string())?;
+                    continue;
+                }
+                if let ServerMsg::Kill { req, pid, started } = parsed {
+                    let h = host.clone();
+                    let r = tokio::task::spawn_blocking(move || h.kill_process(pid, started))
+                        .await
+                        .unwrap_or_else(|e| Err((crate::processes::KillError::Failed(e.to_string()), Default::default())));
+                    match &r {
+                        Ok(t) => logf!("presencia: proceso {pid} terminado ({})", t.name),
+                        Err((e, t)) => logf!("presencia: no se terminó el proceso {pid} ({}): {e:?}", t.name),
+                    }
+                    let m = crate::processes::kill_json(req, r);
+                    sink.send(Message::text(m)).await.map_err(|e| e.to_string())?;
                     continue;
                 }
                 if let ServerMsg::Sas = parsed {

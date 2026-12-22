@@ -26,6 +26,7 @@ PEPPER=$(head -c 32 /dev/urandom | base64); TOTP_ENC_KEY=$(head -c 32 /dev/urand
 export PEPPER TOTP_ENC_KEY
 export PUBLIC_HOST=127.0.0.1:18080 CONSOLE_HOST=localhost:18080 PUBLIC_SCHEME=http LISTEN_ADDR=127.0.0.1:18080
 printf 'MZ placeholder\n' > "$W/placeholder.exe"; export AGENT_EXE_PATH="$W/placeholder.exe"
+mkdir -p "$W/respaldos"; export BACKUP_DIR="$W/respaldos"
 # Sin operadores: el navegador crea el administrador con el asistente de primer arranque.
 export SETUP_CODE="PRUE-BA12-3456"
 "$B/server" serve > "$W/server.log" 2>&1 & SRV=$!

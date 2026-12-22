@@ -33,8 +33,11 @@ var (
 		"GET /api/users", "POST /api/users", "PUT /api/users/{id}", "POST /api/users/{id}/reset",
 		"POST /api/users/{id}/disable", "POST /api/users/{id}/enable",
 		"GET /api/brand", "PUT /api/brand", "PUT /api/brand/{kind}", "DELETE /api/brand/{kind}",
-		"GET /api/webhooks", "POST /api/webhooks", "DELETE /api/webhooks/{id}", "POST /api/webhooks/{id}/test",
+		"GET /api/webhooks", "POST /api/webhooks", "DELETE /api/webhooks/{id}", "POST /api/webhooks/{id}/test", "PUT /api/webhooks/{id}/lang",
 		"GET /api/security", "PUT /api/security",
+		"POST /api/devices/{id}/processes/kill",
+		"GET /api/backups/settings", "PUT /api/backups/settings", "POST /api/backups/test", "POST /api/backups/run",
+		"GET /api/backups", "GET /api/backups/file/{name}", "POST /api/backups/restore",
 	}
 	// El resto: cualquier técnico con la cuenta configurada.
 )

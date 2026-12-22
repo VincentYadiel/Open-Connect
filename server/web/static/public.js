@@ -10,9 +10,8 @@
   if (Math.abs(diff) < 12 * 3600 * 1000) return;
   const p = document.getElementById("clock-warn");
   if (!p) return;
-  const fmt = (ms) => new Date(ms).toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" });
-  p.textContent = "La fecha de este equipo no es correcta (dice " + fmt(Date.now()) + "; hoy es " + fmt(server) +
-    "). Corrígela en la configuración de fecha y hora de Windows y vuelve a abrir esta página: " +
-    "si no, la descarga y la conexión van a fallar.";
+  // El texto viene de la página, ya en su idioma: {0} la fecha del equipo, {1} la de hoy.
+  const fmt = (ms) => new Date(ms).toLocaleDateString(document.documentElement.lang, { day: "numeric", month: "long", year: "numeric" });
+  p.textContent = p.dataset.msg.replace("{0}", fmt(Date.now())).replace("{1}", fmt(server));
   p.classList.remove("hidden");
 })();

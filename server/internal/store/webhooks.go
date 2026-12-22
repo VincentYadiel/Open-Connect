@@ -14,6 +14,7 @@ type Webhook struct {
 	OperatorID  *int64     `json:"-"`
 	Name        string     `json:"name"`
 	Kind        string     `json:"kind"`
+	Lang        string     `json:"lang"` // idioma de los avisos: es o en
 	URLEnc      []byte     `json:"-"`
 	URLHint     string     `json:"url_hint"`
 	CreatedAt   time.Time  `json:"created_at"`
@@ -22,11 +23,11 @@ type Webhook struct {
 	LastErrorAt *time.Time `json:"last_error_at,omitempty"`
 }
 
-const webhookCols = `id, operator_id, name, kind, url_enc, url_hint, created_at, last_ok_at, last_error, last_error_at`
+const webhookCols = `id, operator_id, name, kind, lang, url_enc, url_hint, created_at, last_ok_at, last_error, last_error_at`
 
 func scanWebhook(row pgx.Row) (*Webhook, error) {
 	var w Webhook
-	err := row.Scan(&w.ID, &w.OperatorID, &w.Name, &w.Kind, &w.URLEnc, &w.URLHint, &w.CreatedAt, &w.LastOKAt, &w.LastError, &w.LastErrorAt)
+	err := row.Scan(&w.ID, &w.OperatorID, &w.Name, &w.Kind, &w.Lang, &w.URLEnc, &w.URLHint, &w.CreatedAt, &w.LastOKAt, &w.LastError, &w.LastErrorAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -63,18 +64,29 @@ func (s *Store) Webhook(ctx context.Context, id int64) (*Webhook, error) {
 }
 
 // AddWebhook agrega un webhook general.
-func (s *Store) AddWebhook(ctx context.Context, name, kind string, urlEnc []byte, hint string, now time.Time) (*Webhook, error) {
-	return scanWebhook(s.pool.QueryRow(ctx, `INSERT INTO webhooks (name, kind, url_enc, url_hint, created_at)
-		VALUES ($1,$2,$3,$4,$5) RETURNING `+webhookCols, name, kind, urlEnc, hint, now))
+func (s *Store) AddWebhook(ctx context.Context, name, kind, lang string, urlEnc []byte, hint string, now time.Time) (*Webhook, error) {
+	return scanWebhook(s.pool.QueryRow(ctx, `INSERT INTO webhooks (name, kind, url_enc, url_hint, created_at, lang)
+		VALUES ($1,$2,$3,$4,$5,$6) RETURNING `+webhookCols, name, kind, urlEnc, hint, now, lang))
 }
 
 // SetUserWebhook pone (o reemplaza) el webhook propio de un usuario.
-func (s *Store) SetUserWebhook(ctx context.Context, operatorID int64, kind string, urlEnc []byte, hint string, now time.Time) (*Webhook, error) {
-	return scanWebhook(s.pool.QueryRow(ctx, `INSERT INTO webhooks (operator_id, name, kind, url_enc, url_hint, created_at)
-		VALUES ($1,'Mis avisos',$2,$3,$4,$5)
+func (s *Store) SetUserWebhook(ctx context.Context, operatorID int64, kind, lang string, urlEnc []byte, hint string, now time.Time) (*Webhook, error) {
+	return scanWebhook(s.pool.QueryRow(ctx, `INSERT INTO webhooks (operator_id, name, kind, url_enc, url_hint, created_at, lang)
+		VALUES ($1,'Mis avisos',$2,$3,$4,$5,$6)
 		ON CONFLICT (operator_id) WHERE operator_id IS NOT NULL DO UPDATE
-		SET kind=$2, url_enc=$3, url_hint=$4, created_at=$5, last_ok_at=NULL, last_error=NULL, last_error_at=NULL
-		RETURNING `+webhookCols, operatorID, kind, urlEnc, hint, now))
+		SET kind=$2, url_enc=$3, url_hint=$4, created_at=$5, lang=$6, last_ok_at=NULL, last_error=NULL, last_error_at=NULL
+		RETURNING `+webhookCols, operatorID, kind, urlEnc, hint, now, lang))
+}
+
+// SetWebhookLang cambia el idioma de un webhook general (operatorID nil) o del propio
+// de un usuario.
+func (s *Store) SetWebhookLang(ctx context.Context, id int64, operatorID *int64, lang string) (*Webhook, error) {
+	if operatorID == nil {
+		return scanWebhook(s.pool.QueryRow(ctx, `UPDATE webhooks SET lang=$2 WHERE id=$1 AND operator_id IS NULL
+			RETURNING `+webhookCols, id, lang))
+	}
+	return scanWebhook(s.pool.QueryRow(ctx, `UPDATE webhooks SET lang=$2 WHERE operator_id=$1
+		RETURNING `+webhookCols, *operatorID, lang))
 }
 
 // DeleteWebhook borra un webhook general (operatorID nil) o el del usuario.

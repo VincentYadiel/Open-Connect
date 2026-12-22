@@ -7,12 +7,17 @@
 //	server admin set-name --username NOMBRE --name "Nombre Visible"  nombre que ve el cliente
 //	server admin set-role --username NOMBRE --role admin|technician  rol en la consola
 //	server admin clear-console-networks              vacía la lista de redes de la consola (emergencia)
+//	server admin backup --out ARCHIVO                hace un respaldo cifrado (contraseña: OC_BACKUP_PASSWORD o se pide)
+//	server admin restore --file ARCHIVO [--secrets-dir DIR]  restaura un respaldo (con el servidor detenido);
+//	                                                 --secrets-dir deja ahí las claves del respaldo (otro servidor)
 //	server healthcheck                              consulta /healthz local (para Docker)
 package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"flag"
 	"fmt"
@@ -21,6 +26,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -30,6 +36,7 @@ import (
 	"soporte/server/internal/app"
 	"soporte/server/internal/audit"
 	"soporte/server/internal/auth"
+	"soporte/server/internal/backup"
 	"soporte/server/internal/clock"
 	"soporte/server/internal/config"
 	"soporte/server/internal/db"
@@ -40,6 +47,7 @@ import (
 	"soporte/server/internal/ratelimit"
 	"soporte/server/internal/relay"
 	"soporte/server/internal/store"
+	"soporte/server/internal/terminal"
 )
 
 func main() {
@@ -109,6 +117,7 @@ func serve() error {
 	svc.Relay = relay.New(rcfg, app.RelayEvents{S: svc}, log)
 	svc.Sender = notify.NewSender(cfg.WebhookAllowPrivate, 15*time.Second)
 	svc.Presence = presence.New(presence.DefaultConfig(cfg.PublicHost), app.PresenceBackend{S: svc}, log)
+	svc.Terminals = terminal.New(terminal.DefaultConfig(), app.TerminalEvents{S: svc}, log)
 
 	loginLimits := app.LoginLimits{
 		PerIP:   ratelimit.New(cfg.LoginFailsPerIP, cfg.LoginWindow, clk),
@@ -123,6 +132,17 @@ func serve() error {
 	}
 
 	go janitor(ctx, log, st, clk, cfg, svc.PublicIPLimit, svc.PublicGlobalLimit, loginLimits.PerIP, loginLimits.PerUser)
+	go svc.BackupScheduler(ctx)
+	// Después de restaurar un respaldo desde la consola, el servidor sale con un código
+	// de error: Docker (restart: unless-stopped) o systemd (Restart=on-failure) lo
+	// vuelven a arrancar con la base nueva y nada viejo en memoria.
+	svc.AfterRestore = func() {
+		go func() {
+			time.Sleep(time.Second)
+			log.Warn("respaldo restaurado: reiniciando")
+			os.Exit(3)
+		}()
+	}
 
 	api := httpapi.New(cfg, log, httpapi.Deps{Service: svc, LoginLimits: loginLimits})
 	srv := &http.Server{
@@ -148,6 +168,7 @@ func serve() error {
 	// Las conexiones WebSocket están secuestradas (hijacked): Shutdown no las cierra.
 	svc.Relay.Shutdown()
 	svc.Presence.Shutdown()
+	svc.Terminals.Shutdown()
 	shCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(shCtx)
@@ -205,6 +226,9 @@ func admin(args []string) error {
 	sub := args[0]
 	if sub == "clear-console-networks" {
 		return clearConsoleNetworks()
+	}
+	if sub == "backup" || sub == "restore" {
+		return backupCLI(sub, args[1:])
 	}
 	fs := flag.NewFlagSet("admin "+sub, flag.ContinueOnError)
 	username := fs.String("username", "", "nombre del operador (a-z 0-9 . _ -)")
@@ -357,5 +381,113 @@ func healthcheck() error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("estado %d", resp.StatusCode)
 	}
+	return nil
+}
+
+// backupPassword: OC_BACKUP_PASSWORD o, si no está, se pide.
+func backupPassword() (string, error) {
+	if p := os.Getenv("OC_BACKUP_PASSWORD"); p != "" {
+		return p, nil
+	}
+	fmt.Fprintln(os.Stderr, "Contraseña de los respaldos:")
+	return readPassword()
+}
+
+// backupCLI: «admin backup» y «admin restore».
+func backupCLI(sub string, args []string) error {
+	fs := flag.NewFlagSet("admin "+sub, flag.ContinueOnError)
+	out := fs.String("out", "", "archivo de salida (backup)")
+	file := fs.String("file", "", "respaldo .ocbak (restore)")
+	secretsDir := fs.String("secrets-dir", "", "carpeta donde dejar las claves del respaldo (restore)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	ctx := context.Background()
+	if sub == "backup" {
+		if *out == "" {
+			return errors.New("falta --out")
+		}
+		cfg, err := config.Load()
+		if err != nil {
+			return err
+		}
+		pw, err := backupPassword()
+		if err != nil {
+			return err
+		}
+		st, closeDB, err := openDB(ctx, cfg.DatabaseURL, cfg.DBPassword)
+		if err != nil {
+			return err
+		}
+		defer closeDB()
+		svc := &app.Service{Store: st, Clock: clock.Real{}, Cfg: cfg}
+		data, err := svc.MakeBackup(ctx, pw)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(*out, data, 0o600); err != nil {
+			return err
+		}
+		fmt.Printf("Respaldo guardado en %s (%d bytes).\n", *out, len(data))
+		return nil
+	}
+
+	if *file == "" {
+		return errors.New("falta --file")
+	}
+	raw, err := os.ReadFile(*file)
+	if err != nil {
+		return err
+	}
+	pw, err := backupPassword()
+	if err != nil {
+		return err
+	}
+	files, created, err := backup.Decrypt(raw, pw)
+	if err != nil {
+		return err
+	}
+	m, sec, err := backup.Read(files)
+	if err != nil {
+		return err
+	}
+	dsn, dbpw, totpKey, err := config.LoadDBOnly(os.Getenv)
+	if err != nil {
+		return err
+	}
+	same := bytes.Equal(sec.TOTPEncKey, totpKey)
+	if !same && *secretsDir == "" {
+		return errors.New("este respaldo es de otro servidor (otras claves): agrega --secrets-dir con la carpeta de los secretos " +
+			"para dejar las suyas (si no, sus datos cifrados y las PCs instaladas no sirven)")
+	}
+	dsn, err = db.WithPassword(dsn, dbpw)
+	if err != nil {
+		return err
+	}
+	pool, err := db.Open(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	fmt.Printf("Restaurando el respaldo del %s (esquema %d, servidor %s)…\n", created.Local().Format("2006-01-02 15:04"),
+		m.SchemaVersion, m.AppVersion)
+	if err := backup.Restore(ctx, pool, files); err != nil {
+		return err
+	}
+	if *secretsDir != "" && !same {
+		enc := func(b []byte) []byte { return []byte(base64.StdEncoding.EncodeToString(b) + "\n") }
+		write := map[string][]byte{"pepper": enc(sec.Pepper), "totp_enc_key": enc(sec.TOTPEncKey)}
+		if len(sec.UpdateSigningKey) > 0 {
+			write["update_signing_key"] = enc(sec.UpdateSigningKey)
+		}
+		for name, v := range write {
+			p := filepath.Join(*secretsDir, name)
+			if err := os.WriteFile(p, v, 0o600); err != nil {
+				return fmt.Errorf("escribir %s: %w (la base ya quedó restaurada: copia la clave a mano)", p, err)
+			}
+		}
+		fmt.Println("Claves del respaldo guardadas en", *secretsDir)
+	}
+	fmt.Println("Listo. Arranca (o reinicia) el servidor.")
 	return nil
 }

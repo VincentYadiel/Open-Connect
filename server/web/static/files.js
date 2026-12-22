@@ -38,8 +38,8 @@ const HQFiles = (() => {
 
   function fmtSize(n) {
     if (n < 0) return "—";
-    if (n < 1024) return n + " B";
-    const u = ["KB", "MB", "GB", "TB"];
+    if (n < 1024) return n + t(" B");
+    const u = ["KB", t("MB"), t("GB"), t("TB")];
     let i = -1;
     do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1);
     return n.toLocaleString(undefined, { maximumFractionDigits: n < 10 ? 1 : 0 }) + " " + u[i];
@@ -64,12 +64,12 @@ const HQFiles = (() => {
   // ---------- Explorador ----------
 
   function list(path) {
-    if (!io || !io.ready()) { setStatus("Esperando el permiso del cliente…"); return; }
+    if (!io || !io.ready()) { setStatus(t("Esperando el permiso del cliente…")); return; }
     cwd = path;
     selected = null;
     lastReq++;
     $("files-path").value = path;
-    setStatus("Cargando…");
+    setStatus(t("Cargando…"));
     io.sendText({ type: "fs_list", req: lastReq, path });
   }
 
@@ -77,12 +77,12 @@ const HQFiles = (() => {
 
   function renderList(m) {
     if (m.error) {
-      setStatus(m.error);
+      setStatus(tServer(m.error));
       $("files-body").replaceChildren();
       return;
     }
     if (m.path === "") rootEntries = m.entries;
-    setStatus(m.entries.length ? "" : "Carpeta vacía.");
+    setStatus(m.entries.length ? "" : t("Carpeta vacía."));
     const rows = m.entries.map((e) => {
       const full = m.path === "" ? e.path : join(m.path, e.name);
       const tr = el("tr", {
@@ -111,81 +111,81 @@ const HQFiles = (() => {
 
   // ---------- Transferencias ----------
 
-  function addTransfer(t) {
-    t.started = Date.now();
-    t.rateBytes = 0;
-    t.rateAt = Date.now();
-    t.rate = 0;
-    transfers.set(t.id, t);
-    t.row = el("li", { class: "t-row" });
-    $("transfers").prepend(t.row);
+  function addTransfer(xf) {
+    xf.started = Date.now();
+    xf.rateBytes = 0;
+    xf.rateAt = Date.now();
+    xf.rate = 0;
+    transfers.set(xf.id, xf);
+    xf.row = el("li", { class: "t-row" });
+    $("transfers").prepend(xf.row);
     $("transfers-box").classList.remove("hidden");
-    renderTransfer(t);
+    renderTransfer(xf);
   }
 
-  function renderTransfer(t) {
+  function renderTransfer(xf) {
     const now = Date.now();
-    if (now - t.rateAt >= 1000) {
-      t.rate = (t.done - t.rateBytes) / ((now - t.rateAt) / 1000);
-      t.rateBytes = t.done;
-      t.rateAt = now;
+    if (now - xf.rateAt >= 1000) {
+      xf.rate = (xf.done - xf.rateBytes) / ((now - xf.rateAt) / 1000);
+      xf.rateBytes = xf.done;
+      xf.rateAt = now;
     }
-    const arrow = t.dir === "down" ? "arrow-down" : "arrow-up";
+    const arrow = xf.dir === "down" ? "arrow-down" : "arrow-up";
     const states = {
-      wait: "esperando…", run: "", paused: "en pausa (reconectando)", done: "completo",
-      error: "error: " + (t.error || ""), cancel: "cancelado",
+      wait: t("esperando…"), run: "", paused: t("en pausa (reconectando)"), done: t("completo"),
+      error: t("error: ") + (xf.error || ""), cancel: t("cancelado"),
     };
-    const total = t.size >= 0 ? fmtSize(t.size) : "?";
-    let detail = `${fmtSize(t.done)} de ${total}`;
-    if (t.state === "run" && t.rate > 0) detail += ` · ${fmtSize(t.rate)}/s`;
-    if (states[t.state]) detail += " · " + states[t.state];
-    const bar = el("progress", { attrs: { max: t.size > 0 ? String(t.size) : "1", value: String(t.size > 0 ? t.done : t.state === "done" ? 1 : 0) } });
+    const total = xf.size >= 0 ? fmtSize(xf.size) : "?";
+    let detail = t("{0} de {1}", fmtSize(xf.done), total);
+    if (xf.state === "run" && xf.rate > 0) detail += t(" · {0}/s", fmtSize(xf.rate));
+    if (states[xf.state]) detail += " · " + states[xf.state];
+    const bar = el("progress", { attrs: { max: xf.size > 0 ? String(xf.size) : "1", value: String(xf.size > 0 ? xf.done : xf.state === "done" ? 1 : 0) } });
     const actions = el("span", { class: "t-actions" });
-    if (t.state === "run" || t.state === "wait" || t.state === "paused") {
-      actions.append(el("button", { class: "ghost", icon: "x", title: "Cancelar", attrs: { type: "button", "aria-label": "Cancelar" }, on: { click: () => cancel(t) } }));
-    } else if (t.state === "error") {
-      actions.append(el("button", { class: "ghost", text: "Reintentar", icon: "refresh", attrs: { type: "button" }, on: { click: () => retry(t) } }));
+    if (xf.state === "run" || xf.state === "wait" || xf.state === "paused") {
+      actions.append(el("button", { class: "ghost", icon: "x", title: t("Cancelar"), attrs: { type: "button", "aria-label": t("Cancelar") }, on: { click: () => cancel(xf) } }));
+    } else if (xf.state === "error") {
+      actions.append(el("button", { class: "ghost", text: t("Reintentar"), icon: "refresh", attrs: { type: "button" }, on: { click: () => retry(xf) } }));
     }
-    t.row.className = "t-row " + t.state;
-    t.row.replaceChildren(
-      el("div", { class: "t-head" }, el("span", { class: "t-arrow" }, icon(arrow)), el("span", { class: "t-name", text: t.name, title: t.target || "" }), actions),
+    xf.row.className = "t-row " + xf.state;
+    xf.row.replaceChildren(
+      el("div", { class: "t-head" }, el("span", { class: "t-arrow" }, icon(arrow)), el("span", { class: "t-name", text: xf.name, title: xf.target || "" }), actions),
       bar,
       el("div", { class: "t-detail", text: detail }));
   }
 
-  function fail(t, msg) {
-    t.state = "error";
-    t.error = msg;
-    if (t.writable) { t.writable.abort().catch(() => {}); t.writable = null; }
-    renderTransfer(t);
+  function fail(xf, msg) {
+    xf.state = "error";
+    xf.error = msg;
+    if (xf.writable) { xf.writable.abort().catch(() => {}); xf.writable = null; }
+    renderTransfer(xf);
   }
 
-  function cancel(t) {
-    if (io && io.ready()) io.sendText({ type: "fs_cancel", id: t.id });
-    t.state = "cancel";
-    if (t.writable) { t.writable.abort().catch(() => {}); t.writable = null; }
-    renderTransfer(t);
+  function cancel(xf) {
+    if (io && io.ready()) io.sendText({ type: "fs_cancel", id: xf.id });
+    xf.state = "cancel";
+    if (xf.writable) { xf.writable.abort().catch(() => {}); xf.writable = null; }
+    renderTransfer(xf);
   }
 
-  async function retry(t) {
+  async function retry(xf) {
     if (!io || !io.ready()) return;
-    t.error = "";
-    if (t.dir === "down") {
-      if (t.zip || !t.handle) { t.done = 0; t.hasher = new Sha256(); t.chunks = []; }
-      if (t.handle) {
+    xf.error = "";
+    if (xf.dir === "down") {
+      if (xf.zip || !xf.handle) { xf.done = 0; xf.hasher = new Sha256(); xf.chunks = []; }
+      if (xf.handle) {
         try {
-          t.writable = await t.handle.createWritable({ keepExistingData: t.done > 0 });
-          if (t.done > 0) await t.writable.seek(t.done);
-        } catch (e) { fail(t, "no se pudo reabrir el archivo local"); return; }
+          xf.writable = await xf.handle.createWritable({ keepExistingData: xf.done > 0 });
+          if (xf.done > 0) await xf.writable.seek(xf.done);
+        } catch (e) { fail(xf, t("no se pudo reabrir el archivo local")); return; }
       }
-      t.state = "wait";
-      t.queue = Promise.resolve();
-      io.sendText({ type: "fs_download", id: t.id, path: t.path, offset: t.done });
+      xf.state = "wait";
+      xf.queue = Promise.resolve();
+      io.sendText({ type: "fs_download", id: xf.id, path: xf.path, offset: xf.done });
     } else {
-      t.state = "wait";
-      io.sendText({ type: "fs_upload", id: t.id, dir: t.destDir, name: t.name, size: t.size, overwrite: Boolean(t.overwrite) });
+      xf.state = "wait";
+      io.sendText({ type: "fs_upload", id: xf.id, dir: xf.destDir, name: xf.name, size: xf.size, overwrite: Boolean(xf.overwrite) });
     }
-    renderTransfer(t);
+    renderTransfer(xf);
   }
 
   // --- Descargas (equipo → técnico) ---
@@ -203,128 +203,128 @@ const HQFiles = (() => {
         handle = null;
       }
     } else if (!entry.dir && entry.size > FALLBACK_LIMIT) {
-      alert("Este navegador guarda las descargas en memoria. Para archivos de más de 1 GB usa Chrome o Edge.");
+      alert(t("Este navegador guarda las descargas en memoria. Para archivos de más de 1 GB usa Chrome o Edge."));
       return;
     }
-    const t = {
+    const xf = {
       id: nextId++, dir: "down", path: entry.full, name, size: entry.dir ? -1 : entry.size, done: 0,
       state: "wait", hasher: new Sha256(), handle, writable, chunks: handle ? null : [], queue: Promise.resolve(),
       lastAck: 0, zip: entry.dir,
     };
-    addTransfer(t);
-    io.sendText({ type: "fs_download", id: t.id, path: t.path, offset: 0 });
+    addTransfer(xf);
+    io.sendText({ type: "fs_download", id: xf.id, path: xf.path, offset: 0 });
   }
 
   function onChunk(u8) {
     const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
     const id = dv.getUint32(1, true);
     const off = Number(dv.getBigUint64(5, true));
-    const t = transfers.get(id);
-    if (!t || t.dir !== "down" || (t.state !== "run" && t.state !== "wait")) return;
-    if (off !== t.received) return; // duplicado tras reconexión
+    const xf = transfers.get(id);
+    if (!xf || xf.dir !== "down" || (xf.state !== "run" && xf.state !== "wait")) return;
+    if (off !== xf.received) return; // duplicado tras reconexión
     const data = u8.slice(13); // copia: el buffer del mensaje se reutiliza
-    t.received += data.length;
+    xf.received += data.length;
     // Escritura en orden; el hash y el ack se actualizan después de escribir.
-    t.queue = t.queue.then(async () => {
-      if (t.state === "cancel" || t.state === "error") return;
-      if (t.writable) await t.writable.write(data);
-      else t.chunks.push(data);
-      t.hasher.update(data);
-      t.done += data.length;
-      if (t.done - t.lastAck >= ACK_EVERY) {
-        t.lastAck = t.done;
-        if (io.ready()) io.sendText({ type: "fs_ack", id: t.id, offset: t.done });
+    xf.queue = xf.queue.then(async () => {
+      if (xf.state === "cancel" || xf.state === "error") return;
+      if (xf.writable) await xf.writable.write(data);
+      else xf.chunks.push(data);
+      xf.hasher.update(data);
+      xf.done += data.length;
+      if (xf.done - xf.lastAck >= ACK_EVERY) {
+        xf.lastAck = xf.done;
+        if (io.ready()) io.sendText({ type: "fs_ack", id: xf.id, offset: xf.done });
       }
-      renderThrottled(t);
-    }).catch((e) => fail(t, "no se pudo escribir en tu disco: " + e.message));
+      renderThrottled(xf);
+    }).catch((e) => fail(xf, t("no se pudo escribir en tu disco: ") + e.message));
   }
 
-  async function downloadDone(t, sha) {
-    await t.queue;
-    if (t.state === "error" || t.state === "cancel") return;
-    if (io.ready()) io.sendText({ type: "fs_ack", id: t.id, offset: t.done });
-    const got = t.hasher.hex();
-    if (got !== sha) { fail(t, "el archivo llegó dañado (SHA-256 distinto)"); return; }
-    if (t.writable) { await t.writable.close(); t.writable = null; }
+  async function downloadDone(xf, sha) {
+    await xf.queue;
+    if (xf.state === "error" || xf.state === "cancel") return;
+    if (io.ready()) io.sendText({ type: "fs_ack", id: xf.id, offset: xf.done });
+    const got = xf.hasher.hex();
+    if (got !== sha) { fail(xf, t("el archivo llegó dañado (SHA-256 distinto)")); return; }
+    if (xf.writable) { await xf.writable.close(); xf.writable = null; }
     else {
-      const url = URL.createObjectURL(new Blob(t.chunks));
-      const a = el("a", { attrs: { href: url, download: t.name } });
+      const url = URL.createObjectURL(new Blob(xf.chunks));
+      const a = el("a", { attrs: { href: url, download: xf.name } });
       document.body.append(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      t.chunks = [];
+      xf.chunks = [];
     }
-    if (t.size < 0) t.size = t.done;
-    t.state = "done";
-    renderTransfer(t);
+    if (xf.size < 0) xf.size = xf.done;
+    xf.state = "done";
+    renderTransfer(xf);
   }
 
   // --- Subidas (técnico → equipo) ---
 
   function upload(files, destDir) {
     if (!io || !io.ready()) return;
-    if (!destDir) { alert("Abre primero la carpeta del equipo donde quieres dejar los archivos."); return; }
+    if (!destDir) { alert(t("Abre primero la carpeta del equipo donde quieres dejar los archivos.")); return; }
     for (const file of files) {
-      const t = {
+      const xf = {
         id: nextId++, dir: "up", file, name: file.name, size: file.size, destDir, done: 0, sent: 0, acked: 0,
         state: "wait", overwrite: false,
       };
-      addTransfer(t);
-      io.sendText({ type: "fs_upload", id: t.id, dir: destDir, name: t.name, size: t.size, overwrite: false });
+      addTransfer(xf);
+      io.sendText({ type: "fs_upload", id: xf.id, dir: destDir, name: xf.name, size: xf.size, overwrite: false });
     }
   }
 
-  async function uploadReady(t, offset) {
-    t.state = "run";
-    t.hasher = new Sha256();
+  async function uploadReady(xf, offset) {
+    xf.state = "run";
+    xf.hasher = new Sha256();
     // Reanudación: se recalcula el hash de lo que el equipo ya tiene.
     for (let p = 0; p < offset; p += 8 * CHUNK) {
-      const b = new Uint8Array(await t.file.slice(p, Math.min(offset, p + 8 * CHUNK)).arrayBuffer());
-      t.hasher.update(b);
+      const b = new Uint8Array(await xf.file.slice(p, Math.min(offset, p + 8 * CHUNK)).arrayBuffer());
+      xf.hasher.update(b);
     }
-    t.sent = t.acked = t.done = offset;
-    t.doneSent = false;
-    renderTransfer(t);
-    pump(t);
+    xf.sent = xf.acked = xf.done = offset;
+    xf.doneSent = false;
+    renderTransfer(xf);
+    pump(xf);
   }
 
-  async function pump(t) {
-    if (t.pumping) return;
-    t.pumping = true;
+  async function pump(xf) {
+    if (xf.pumping) return;
+    xf.pumping = true;
     try {
-      while (t.state === "run" && t.sent < t.size && io.ready()) {
-        if (t.sent - t.acked >= WINDOW) break; // se sigue al llegar un fs_ack
-        const end = Math.min(t.size, t.sent + CHUNK);
-        const data = new Uint8Array(await t.file.slice(t.sent, end).arrayBuffer());
-        if (t.state !== "run") break;
+      while (xf.state === "run" && xf.sent < xf.size && io.ready()) {
+        if (xf.sent - xf.acked >= WINDOW) break; // se sigue al llegar un fs_ack
+        const end = Math.min(xf.size, xf.sent + CHUNK);
+        const data = new Uint8Array(await xf.file.slice(xf.sent, end).arrayBuffer());
+        if (xf.state !== "run") break;
         const frame = new Uint8Array(13 + data.length);
         const dv = new DataView(frame.buffer);
         frame[0] = 2;
-        dv.setUint32(1, t.id, true);
-        dv.setBigUint64(5, BigInt(t.sent), true);
+        dv.setUint32(1, xf.id, true);
+        dv.setBigUint64(5, BigInt(xf.sent), true);
         frame.set(data, 13);
-        t.hasher.update(data);
+        xf.hasher.update(data);
         io.sendBin(frame);
-        t.sent = end;
+        xf.sent = end;
       }
-      if (t.state === "run" && t.sent === t.size && !t.doneSent && io.ready()) {
-        t.doneSent = true;
-        io.sendText({ type: "fs_upload_done", id: t.id, sha256: t.hasher.hex() });
+      if (xf.state === "run" && xf.sent === xf.size && !xf.doneSent && io.ready()) {
+        xf.doneSent = true;
+        io.sendText({ type: "fs_upload_done", id: xf.id, sha256: xf.hasher.hex() });
       }
     } catch (e) {
-      fail(t, "no se pudo leer el archivo: " + e.message);
+      fail(xf, t("no se pudo leer el archivo: ") + e.message);
     } finally {
-      t.pumping = false;
+      xf.pumping = false;
     }
   }
 
   // ---------- Mensajes ----------
 
   let renderTimers = new Map();
-  function renderThrottled(t) {
-    if (renderTimers.has(t.id)) return;
-    renderTimers.set(t.id, setTimeout(() => { renderTimers.delete(t.id); renderTransfer(t); }, 250));
+  function renderThrottled(xf) {
+    if (renderTimers.has(xf.id)) return;
+    renderTimers.set(xf.id, setTimeout(() => { renderTimers.delete(xf.id); renderTransfer(xf); }, 250));
   }
 
   function onMessage(m) {
@@ -332,55 +332,55 @@ const HQFiles = (() => {
       if (m.req === lastReq) renderList(m);
       return;
     }
-    const t = transfers.get(m.id);
-    if (!t) return;
+    const xf = transfers.get(m.id);
+    if (!xf) return;
     switch (m.type) {
       case "fs_download_start":
-        if (m.offset !== t.done) { fail(t, "desfase al reanudar"); cancel(t); return; }
-        t.name = m.name;
-        t.size = m.size;
-        t.zip = m.zip;
-        t.received = t.done;
-        t.state = "run";
-        renderTransfer(t);
+        if (m.offset !== xf.done) { fail(xf, t("desfase al reanudar")); cancel(xf); return; }
+        xf.name = m.name;
+        xf.size = m.size;
+        xf.zip = m.zip;
+        xf.received = xf.done;
+        xf.state = "run";
+        renderTransfer(xf);
         break;
       case "fs_download_done":
-        downloadDone(t, m.sha256);
+        downloadDone(xf, m.sha256);
         break;
       case "fs_upload_ready":
-        uploadReady(t, m.offset);
+        uploadReady(xf, m.offset);
         break;
       case "fs_ack":
-        if (t.dir === "up") {
-          t.acked = Math.max(t.acked, m.offset);
-          t.done = t.acked;
-          renderThrottled(t);
-          pump(t);
+        if (xf.dir === "up") {
+          xf.acked = Math.max(xf.acked, m.offset);
+          xf.done = xf.acked;
+          renderThrottled(xf);
+          pump(xf);
         }
         break;
       case "fs_upload_result":
         if (m.ok) {
-          t.state = "done";
-          t.done = t.size;
-          t.target = m.path;
-          renderTransfer(t);
+          xf.state = "done";
+          xf.done = xf.size;
+          xf.target = m.path;
+          renderTransfer(xf);
           if (parent(m.path) === cwd) list(cwd); // refrescar la carpeta abierta
         } else {
-          fail(t, m.error);
+          fail(xf, tServer(m.error));
         }
         break;
       case "fs_error":
-        if (m.code === "exists" && t.dir === "up" && !t.overwrite) {
-          if (confirm(`Ya existe «${t.name}» en el equipo. ¿Reemplazarlo?`)) {
-            t.overwrite = true;
-            io.sendText({ type: "fs_upload", id: t.id, dir: t.destDir, name: t.name, size: t.size, overwrite: true });
+        if (m.code === "exists" && xf.dir === "up" && !xf.overwrite) {
+          if (confirm(t("Ya existe «{0}» en el equipo. ¿Reemplazarlo?", xf.name))) {
+            xf.overwrite = true;
+            io.sendText({ type: "fs_upload", id: xf.id, dir: xf.destDir, name: xf.name, size: xf.size, overwrite: true });
           } else {
-            t.state = "cancel";
-            renderTransfer(t);
+            xf.state = "cancel";
+            renderTransfer(xf);
           }
           return;
         }
-        fail(t, m.error);
+        fail(xf, tServer(m.error));
         break;
     }
   }
@@ -388,25 +388,25 @@ const HQFiles = (() => {
   // El visor reconectó y la sesión sigue con permiso: se reanuda lo pausado.
   function onAvailable() {
     if (cwd !== null && $("files-panel") && !$("files-panel").classList.contains("hidden") && !$("files-body").children.length) list(cwd);
-    for (const t of transfers.values()) {
-      if (t.state !== "paused") continue;
-      if (t.dir === "down" && t.zip) { fail(t, "la conexión se cortó; una carpeta no se puede reanudar"); continue; }
-      retry(t);
+    for (const xf of transfers.values()) {
+      if (xf.state !== "paused") continue;
+      if (xf.dir === "down" && xf.zip) { fail(xf, t("la conexión se cortó; una carpeta no se puede reanudar")); continue; }
+      retry(xf);
     }
   }
 
   function onDisconnected() {
-    for (const t of transfers.values()) {
-      if (t.state === "run" || t.state === "wait") {
-        t.state = "paused";
-        renderTransfer(t);
+    for (const xf of transfers.values()) {
+      if (xf.state === "run" || xf.state === "wait") {
+        xf.state = "paused";
+        renderTransfer(xf);
       }
     }
   }
 
   function onEnded() {
-    for (const t of transfers.values()) {
-      if (t.state === "run" || t.state === "wait" || t.state === "paused") fail(t, "la sesión terminó");
+    for (const xf of transfers.values()) {
+      if (xf.state === "run" || xf.state === "wait" || xf.state === "paused") fail(xf, t("la sesión terminó"));
     }
   }
 
@@ -436,8 +436,8 @@ const HQFiles = (() => {
       ev.target.value = "";
     });
     $("transfers-clear").addEventListener("click", () => {
-      for (const [id, t] of transfers) {
-        if (t.state === "done" || t.state === "cancel" || t.state === "error") { t.row.remove(); transfers.delete(id); }
+      for (const [id, xf] of transfers) {
+        if (xf.state === "done" || xf.state === "cancel" || xf.state === "error") { xf.row.remove(); transfers.delete(id); }
       }
       if (!transfers.size) $("transfers-box").classList.add("hidden");
     });
@@ -451,9 +451,9 @@ const HQFiles = (() => {
         const files = [...(ev.dataTransfer?.files || [])];
         if (!files.length) return;
         if (!cwd) {
-          const dl = rootEntries.find((e) => e.name === "Descargas");
-          if (dl && confirm(`¿Subir ${files.length} archivo(s) a la carpeta Descargas del equipo?`)) { upload(files, dl.path); return; }
-          alert("Abre primero en el panel Archivos la carpeta donde quieres dejarlos.");
+          const dl = rootEntries.find((e) => e.name === "Descargas" || e.name === "Downloads");
+          if (dl && confirm(t("¿Subir {0} archivo(s) a la carpeta Descargas del equipo?", files.length))) { upload(files, dl.path); return; }
+          alert(t("Abre primero en el panel Archivos la carpeta donde quieres dejarlos."));
           return;
         }
         upload(files, cwd);
@@ -477,6 +477,6 @@ const HQFiles = (() => {
       setStatus("");
     },
     onMessage, onChunk, onAvailable, onDisconnected, onEnded,
-    busy: () => [...transfers.values()].some((t) => t.state === "run" || t.state === "wait"),
+    busy: () => [...transfers.values()].some((xf) => xf.state === "run" || xf.state === "wait"),
   };
 })();

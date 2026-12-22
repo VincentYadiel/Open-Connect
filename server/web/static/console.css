@@ -113,6 +113,63 @@ a.stat:hover { border-color: #b9c6d3; }
 .pc-notes { grid-column: 1 / -1; white-space: pre-wrap; background: #f9fafb; border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 8px 12px; color: var(--muted); margin: 0; }
 .pc-hint { grid-column: 1 / -1; margin: 0; color: var(--muted); }
 
+/* Pestañas de la ficha de una PC (Sesiones / Procesos) */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 14px;
+  color: var(--muted); font-weight: 600; margin-bottom: -1px; display: inline-flex; align-items: center; gap: 6px; }
+.tabs button:hover { color: var(--fg); }
+.tabs button.selected { color: var(--blue); border-bottom-color: var(--blue); }
+
+/* Respaldos */
+.check-row { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+.check-row input { width: 16px; height: 16px; margin: 0; }
+.bk-fields { display: grid; gap: 0; }
+#bk-list { margin-bottom: 16px; }
+a.button { display: inline-flex; align-items: center; text-decoration: none; border-radius: 4px; }
+a.button.ghost { background: #fff; color: var(--fg); border: 1px solid #cfd7df; }
+a.button.sm { padding: 3px 10px; font-size: .85rem; }
+
+/* Inventario */
+.inv-card { margin-bottom: 16px; }
+.inv-actions { display: inline-flex; align-items: center; gap: 10px; }
+.inv-line { display: block; }
+.inv-line.warn { color: var(--warn); font-weight: 600; }
+.inv-note { margin: 10px 0 0; }
+#svc-msg:empty { display: none; }
+#svc-msg { margin: 0 0 8px; }
+#svc-msg.info { color: var(--fg); background: var(--blue-soft); border: 1px solid #c9d8f6; border-radius: var(--radius); padding: 6px 12px; }
+
+/* Procesos */
+.grid .num { text-align: right; font-variant-numeric: tabular-nums; }
+.grid td.hot { color: var(--warn); font-weight: 600; }
+.grid td.proc-name .sub { max-width: 460px; overflow: hidden; text-overflow: ellipsis; }
+.proc-auto { display: inline-flex; align-items: center; gap: 6px; font-size: .88rem; color: var(--muted); white-space: nowrap; }
+.proc-auto input { width: 16px; height: 16px; margin: 0; }
+.proc-status { margin: 0 0 8px; font-size: .88rem; color: var(--muted); }
+.proc-status.error { color: var(--danger); }
+#proc-msg { margin: 0 0 8px; }
+#proc-msg:empty { display: none; }
+#proc-msg.info { color: var(--fg); background: var(--blue-soft); border: 1px solid #c9d8f6; border-radius: var(--radius); padding: 6px 12px; }
+
+/* Sesiones con un teléfono Android */
+.grid .plat { margin-right: 4px; color: var(--muted); vertical-align: -2px; }
+.viewer-nav { display: inline-flex; gap: 4px; }
+
+/* Terminal remota */
+.term-note { margin: -4px 0 8px; }
+.term-screen { background: #0f1720; color: #d7dee6; border-radius: var(--radius); padding: 10px 12px; height: min(62vh, 640px);
+  overflow-y: auto; font: 13px/1.45 ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace; cursor: text; }
+.term-out { white-space: pre-wrap; overflow-wrap: anywhere; }
+.term-out .term-cmd { color: #8fd18f; }
+.term-out .term-info { color: #8aa4bf; }
+.term-out .term-error { color: #ff8b8b; }
+.term-line { display: flex; align-items: baseline; gap: 0; }
+.term-prompt { white-space: pre; color: #8fd18f; }
+.term-input { flex: 1; min-width: 40px; background: transparent; border: 0; outline: 0; padding: 0; margin: 0;
+  color: inherit; font: inherit; box-shadow: none; }
+.term-input:disabled { opacity: 0; }
+input.term-input:focus, input.term-input:focus-visible { outline: 0; border: 0; box-shadow: none; }
+
 /* Mi cuenta */
 .account-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
 .account-form { max-width: 420px; }

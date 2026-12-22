@@ -20,6 +20,12 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+// statusRemoteFailed es la respuesta cuando falla algo fuera del servidor (un equipo
+// que no responde o responde mal, un destino de respaldos inalcanzable). No se usan
+// 502/504: Cloudflare y otros proxies cambian esas respuestas por su propia página y
+// la consola perdería el motivo.
+const statusRemoteFailed = http.StatusUnprocessableEntity
+
 func writeErr(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, apiError{Error: msg})
 }

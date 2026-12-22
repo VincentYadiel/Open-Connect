@@ -17,6 +17,10 @@ van en inglés.
 3. **Pruebas automáticas** para todo lo que no dependa de Windows (códigos, vencimientos,
    límites de intentos, relay, permisos de rutas).
 4. **Decisiones de producto**: preguntar en vez de asumir.
+5. **Español e inglés**: el texto visible se escribe en español; en la consola con `t("...")` y su
+   traducción en `server/web/static/i18n-en.js` (también los errores del servidor y las plantillas:
+   las pruebas fallan si falta alguno); en el agente con `tr!("...", "...")` y en Android con
+   `L.t("...", "...")`.
 
 ## Decisiones clave
 

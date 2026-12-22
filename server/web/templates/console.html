@@ -8,6 +8,8 @@
 <link rel="stylesheet" href="{{asset "style.css"}}">
 <link rel="stylesheet" href="{{asset "console.css"}}">
 <link rel="stylesheet" href="/brand.css">
+<script src="{{asset "i18n-en.js"}}" defer></script>
+<script src="{{asset "i18n.js"}}" defer></script>
 <script src="{{asset "sha256.js"}}" defer></script>
 <script src="{{asset "icons.js"}}" defer></script>
 <script src="{{asset "files.js"}}" defer></script>
@@ -30,6 +32,7 @@
     <button id="login-passkey" type="button" class="ghost wide has-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-key"></use></svg>Entrar con passkey (en lugar del código)</button>
     <p id="login-error" class="error" role="alert"></p>
     {{if .B.Credit}}<p class="credit">con tecnología de Open Connect</p>{{end}}
+    <p class="lang-row"><a class="lang-switch" href="{{.Lang.Href}}" lang="{{.Lang.Lang}}" hreflang="{{.Lang.Lang}}">{{.Lang.Text}}</a></p>
   </form>
 </section>
 
@@ -132,6 +135,10 @@
         <svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-shield-check"></use></svg>
         <span class="side-label">Seguridad</span>
       </a>
+      <a href="#/respaldos" class="side-item hidden" data-nav="respaldos" title="Respaldos" id="nav-respaldos">
+        <svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-database"></use></svg>
+        <span class="side-label">Respaldos</span>
+      </a>
     </nav>
     <div class="side-foot side-label"><span id="side-version"></span>{{if .B.Credit}}<span class="credit">con tecnología de Open Connect</span>{{end}}</div>
   </aside>
@@ -198,11 +205,16 @@
     <span id="viewer-stats" class="muted small"></span>
     <button id="viewer-clip-note" type="button" class="clip-note hidden" aria-live="polite"></button>
     <span id="viewer-screens" class="screens-picker hidden" role="group" aria-label="Pantallas del equipo"></span>
-    <label class="viewer-control" title="Desmárcala para mirar sin mover el mouse ni el teclado del equipo"><input id="viewer-control" type="checkbox" checked>Controlar mouse y teclado</label>
+    <span id="viewer-nav" class="viewer-nav hidden" role="group" aria-label="Botones del teléfono">
+      <button id="nav-back" type="button" class="ghost has-ic" title="Atrás (también: clic derecho)"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-arrow-left"></use></svg>Atrás</button>
+      <button id="nav-home" type="button" class="ghost has-ic" title="Pantalla de inicio"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-home"></use></svg>Inicio</button>
+      <button id="nav-recents" type="button" class="ghost has-ic" title="Apps recientes"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-app-window"></use></svg>Recientes</button>
+    </span>
+    <label class="viewer-control" title="Desmárcala para mirar sin mover el mouse ni el teclado del equipo"><input id="viewer-control" type="checkbox" checked><span id="viewer-control-text">Controlar mouse y teclado</span></label>
     <button id="viewer-clip" type="button" class="ghost has-ic on" aria-pressed="true" title="Copiar y pegar entre tu equipo y el remoto"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-clipboard"></use></svg>Portapapeles</button>
     <button id="viewer-files" type="button" class="ghost has-ic" title="Explorador de archivos del equipo"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-folder"></use></svg>Archivos</button>
     <button id="viewer-scale" type="button" class="ghost has-ic" title="Ajustar a la ventana o tamaño real"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-aspect-ratio"></use></svg>Tamaño real</button>
-    <div class="menu">
+    <div class="menu" id="viewer-keys-wrap">
       <button id="viewer-keys" type="button" class="ghost has-ic" aria-haspopup="true"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-keyboard"></use></svg>Teclas ▾</button>
       <div id="keys-menu" class="menu-list hidden" role="menu">
         <button type="button" data-combo="MetaLeft" role="menuitem">Windows</button>

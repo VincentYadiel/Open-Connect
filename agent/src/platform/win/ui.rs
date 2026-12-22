@@ -15,12 +15,21 @@ use crate::logf;
 /// Ventana de permiso. Bloquea hasta que el usuario elija (sin límite de tiempo).
 /// El botón por defecto es "No".
 pub fn ask_consent(hostname: &str) -> bool {
-    let text = format!(
-        "Un técnico de soporte quiere VER y CONTROLAR la pantalla de este equipo ({hostname}).\n\n\
-         Acepta solo si tú pediste esta ayuda.\n\n\
-         Mientras dure la sesión verás una barra roja arriba de la pantalla con un botón \
-         «Cortar» para terminarla cuando quieras.\n\n\
-         ¿Permites el acceso?"
+    let text = tr!(
+        format!(
+            "Un técnico de soporte quiere VER y CONTROLAR la pantalla de este equipo ({hostname}).\n\n\
+             Acepta solo si tú pediste esta ayuda.\n\n\
+             Mientras dure la sesión verás una barra arriba de la pantalla con un botón \
+             «Cortar» para terminarla cuando quieras.\n\n\
+             ¿Permites el acceso?"
+        ),
+        format!(
+            "A support technician wants to SEE and CONTROL this computer's screen ({hostname}).\n\n\
+             Accept only if you asked for this help.\n\n\
+             During the session you will see a bar at the top of the screen with an \
+             \"End\" button to stop it whenever you want.\n\n\
+             Do you allow access?"
+        )
     );
     let r = unsafe {
         MessageBoxW(
@@ -64,15 +73,18 @@ static BLUE_BRUSH: OnceLock<isize> = OnceLock::new();
 
 fn bar_text(present: bool, operator: Option<&str>) -> String {
     match (present, operator) {
-        (true, Some(name)) => format!(
-            "{}  ·  {name} está conectado a tu equipo",
-            crate::brand::name()
+        (true, Some(name)) => tr!(
+            format!("{}  ·  {name} está conectado a tu equipo", crate::brand::name()),
+            format!("{}  ·  {name} is connected to your computer", crate::brand::name())
         ),
-        (true, None) => format!(
-            "{}  ·  Un técnico está conectado a tu equipo",
-            crate::brand::name()
+        (true, None) => tr!(
+            format!("{}  ·  Un técnico está conectado a tu equipo", crate::brand::name()),
+            format!("{}  ·  A technician is connected to your computer", crate::brand::name())
         ),
-        (false, _) => format!("{}  ·  Sesión de soporte activa", crate::brand::name()),
+        (false, _) => tr!(
+            format!("{}  ·  Sesión de soporte activa", crate::brand::name()),
+            format!("{}  ·  Support session active", crate::brand::name())
+        ),
     }
 }
 
@@ -198,7 +210,7 @@ unsafe fn bar_thread(tx: std::sync::mpsc::Sender<isize>, initial: String) {
         let button = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
-            w!("Cortar"),
+            tr!(w!("Cortar"), w!("End")),
             WS_CHILD | WS_VISIBLE | WINDOW_STYLE(BS_PUSHBUTTON as u32),
             w - button_w - px(10),
             px(6),

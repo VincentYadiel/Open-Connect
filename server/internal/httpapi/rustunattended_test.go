@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"soporte/server/internal/app"
 	"soporte/server/internal/presence"
 	"soporte/server/internal/store"
+	"soporte/server/internal/terminal"
 	"soporte/server/internal/update"
 )
 
@@ -48,6 +50,8 @@ func TestRustAgentUnattended(t *testing.T) {
 	h.cfg.ConsoleHost = fmt.Sprintf("localhost:%d", port)
 	h.svc.Presence = presence.New(presence.DefaultConfig(h.cfg.PublicHost), app.PresenceBackend{S: h.svc}, discard())
 	t.Cleanup(h.svc.Presence.Shutdown)
+	h.svc.Terminals = terminal.New(terminal.DefaultConfig(), app.TerminalEvents{S: h.svc}, discard())
+	t.Cleanup(h.svc.Terminals.Shutdown)
 	h.srv = New(h.cfg, discard(), Deps{Service: h.svc, LoginLimits: h.srv.loginLimits})
 	h.h = h.srv.Handler()
 	ts := httptest.NewUnstartedServer(h.h)
@@ -191,6 +195,150 @@ func TestRustAgentUnattended(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("sin consentimiento al instalar en la auditoría: %+v", evs)
+	}
+
+	// 4a. Procesos: la lista llega del agente real (en Linux sale de /proc) y se
+	// puede terminar uno; el agente no se deja terminar a sí mismo.
+	victim := exec.CommandContext(ctx, "sleep", "60")
+	if err := victim.Start(); err != nil {
+		t.Fatal(err)
+	}
+	victimDone := make(chan error, 1)
+	go func() { victimDone <- victim.Wait() }()
+	w = console("GET", "/api/devices/"+dev.ID+"/processes", nil)
+	var procs app.ProcessList
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &procs) != nil {
+		t.Fatalf("procesos %d %s", w.Code, w.Body)
+	}
+	find := func(pid int) *app.Process {
+		for i := range procs.Processes {
+			if int(procs.Processes[i].PID) == pid {
+				return &procs.Processes[i]
+			}
+		}
+		return nil
+	}
+	vp, self := find(victim.Process.Pid), find(svc.Process.Pid)
+	if vp == nil || vp.Name != "sleep" || vp.Started == 0 || self == nil || procs.Summary.CPUs < 1 || procs.Summary.MemTotal == 0 {
+		t.Fatalf("lista de procesos: víctima %+v, servicio %+v, resumen %+v", vp, self, procs.Summary)
+	}
+	if w := console("POST", "/api/devices/"+dev.ID+"/processes/kill", map[string]any{"pid": self.PID, "started": self.Started}); w.Code != 403 {
+		t.Fatalf("terminar el propio servicio: %d %s", w.Code, w.Body)
+	}
+	// Con otro inicio (el PID ya sería de otro proceso): no se toca.
+	if w := console("POST", "/api/devices/"+dev.ID+"/processes/kill", map[string]any{"pid": vp.PID, "started": vp.Started - 60000}); w.Code != 404 {
+		t.Fatalf("terminar con otro inicio: %d %s", w.Code, w.Body)
+	}
+	if w := console("POST", "/api/devices/"+dev.ID+"/processes/kill", map[string]any{"pid": vp.PID, "started": vp.Started}); w.Code != 204 {
+		t.Fatalf("terminar: %d %s", w.Code, w.Body)
+	}
+	select {
+	case <-victimDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("el proceso no terminó")
+	}
+
+	// 4a''. Inventario: se pide solo al conectarse el servicio (no había ninguno).
+	var inv *store.Device
+	for i := 0; ; i++ {
+		d, err := h.svc.Store.Device(ctx, dev.ID)
+		if err == nil && d.Inventory != nil {
+			inv = d
+			break
+		}
+		if i > 200 {
+			t.Fatal("el inventario no llegó al conectarse")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	var got app.Inventory
+	if json.Unmarshal(inv.Inventory, &got) != nil || !strings.Contains(got.OS, "Windows") || got.LocalIP != "127.0.0.1" ||
+		len(got.Disks) != 1 || got.RAM == 0 || got.Boot == 0 {
+		t.Fatalf("inventario: %s", inv.Inventory)
+	}
+	if w := console("POST", "/api/devices/"+dev.ID+"/inventory", nil); w.Code != 200 {
+		t.Fatalf("actualizar inventario: %d %s", w.Code, w.Body)
+	}
+	// Servicios: lista, reiniciar, deshabilitado, el propio servicio protegido.
+	w = console("GET", "/api/devices/"+dev.ID+"/services", nil)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"Spooler"`) {
+		t.Fatalf("servicios: %d %s", w.Code, w.Body)
+	}
+	svcPath := "/api/devices/" + dev.ID + "/services"
+	if w := console("POST", svcPath, map[string]string{"name": "wuauserv", "action": "start"}); w.Code != 200 || !strings.Contains(w.Body.String(), "running") {
+		t.Fatalf("iniciar: %d %s", w.Code, w.Body)
+	}
+	if w := console("POST", svcPath, map[string]string{"name": "Fax", "action": "start"}); w.Code != 409 {
+		t.Fatalf("deshabilitado: %d %s", w.Code, w.Body)
+	}
+	if w := console("POST", svcPath, map[string]string{"name": "OpenConnect", "action": "stop"}); w.Code != 403 {
+		t.Fatalf("protegido: %d %s", w.Code, w.Body)
+	}
+
+	// 4a'. Terminal: el servicio abre un shell (sh en Linux) y lo une a la consola.
+	w = console("POST", "/api/devices/"+dev.ID+"/terminal", map[string]string{"shell": "powershell"})
+	var tm struct{ ID string }
+	if w.Code != 201 || json.Unmarshal(w.Body.Bytes(), &tm) != nil {
+		t.Fatalf("abrir terminal %d %s", w.Code, w.Body)
+	}
+	tw, _, err := websocket.Dial(ctx, "ws://"+h.cfg.ConsoleHost+"/ws/terminal/"+tm.ID, &websocket.DialOptions{
+		HTTPHeader: http.Header{"Cookie": {"soporte=" + ck}, "Origin": {origin}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tw.CloseNow()
+	termSend := func(v any) {
+		b, _ := json.Marshal(v)
+		if err := tw.Write(ctx, websocket.MessageText, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// until lee hasta un prompt (o el cierre) y devuelve la salida y la carpeta.
+	until := func() (string, string, map[string]any) {
+		var out strings.Builder
+		for {
+			_, b, err := tw.Read(ctx)
+			if err != nil {
+				t.Fatalf("terminal: %v (salida: %q)", err, out.String())
+			}
+			var v map[string]any
+			_ = json.Unmarshal(b, &v)
+			switch v["type"] {
+			case "output":
+				out.WriteString(v["data"].(string))
+			case "prompt":
+				return out.String(), v["cwd"].(string), nil
+			case "ready":
+			default:
+				return out.String(), "", v
+			}
+		}
+	}
+	if _, cwd, end := until(); end != nil || cwd == "" {
+		t.Fatalf("primer prompt: %q %v", cwd, end)
+	}
+	termSend(map[string]string{"type": "input", "data": "echo hola-$((1+1))"})
+	if out, _, end := until(); end != nil || !strings.Contains(out, "hola-2") || strings.Contains(out, "\x1e") {
+		t.Fatalf("echo: %q %v", out, end)
+	}
+	termSend(map[string]string{"type": "input", "data": "cd /tmp && echo ñandú >&2"})
+	if out, cwd, end := until(); end != nil || cwd != "/tmp" || !strings.Contains(out, "ñandú") {
+		t.Fatalf("cd: %q %q %v", out, cwd, end)
+	}
+	// Interrumpir algo que corre: se cierra el shell y se abre otro.
+	termSend(map[string]string{"type": "input", "data": "sleep 30"})
+	time.Sleep(300 * time.Millisecond)
+	termSend(map[string]string{"type": "interrupt"})
+	if out, cwd, end := until(); end != nil || !strings.Contains(out, "^C") || cwd == "" {
+		t.Fatalf("interrumpir: %q %q %v", out, cwd, end)
+	}
+	termSend(map[string]string{"type": "input", "data": "exit 3"})
+	if _, _, end := until(); end == nil || end["type"] != "exit" || end["code"] != float64(3) {
+		t.Fatalf("exit: %v", end)
+	}
+	if _, _, end := until(); end == nil || end["type"] != "closed" || end["reason"] != "exit" {
+		t.Fatalf("cierre: %v", end)
 	}
 
 	// 4b. Actualizar desde la consola. Primero una firma de otra clave: el agente la

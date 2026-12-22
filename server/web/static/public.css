@@ -21,3 +21,11 @@ button.big { padding: 12px; font-size: 1.05rem; }
 .step-img .accent-soft { fill: var(--blue-soft); }
 .pub-foot { text-align: center; padding: 16px; }
 @media (max-width: 800px) { .steps { grid-template-columns: 1fr; } }
+
+/* Página para Android */
+.and-steps { text-align: left; padding-left: 1.2em; margin: 20px 0; display: grid; gap: 18px; }
+.and-steps li { display: grid; gap: 8px; }
+a.button { display: block; text-align: center; text-decoration: none; border-radius: 4px; padding: 10px 14px; font-weight: 600; }
+a.button.primary { background: var(--blue); color: #fff; }
+a.button.ghost { background: #fff; color: var(--fg); border: 1px solid #cfd7df; }
+.and-switch { text-align: center; }

@@ -11,6 +11,7 @@ import (
 	"soporte/server/internal/presence"
 	"soporte/server/internal/relay"
 	"soporte/server/internal/store"
+	"soporte/server/internal/terminal"
 	"soporte/server/internal/tokens"
 )
 
@@ -228,6 +229,9 @@ func (s *Service) RevokeDevice(ctx context.Context, op *store.Operator, deviceID
 	if s.Presence != nil {
 		s.Presence.Kick(dev.ID)
 	}
+	if s.Terminals != nil {
+		s.Terminals.CloseDevice(dev.ID, terminal.ReasonDeviceOffline)
+	}
 	if dev.LiveSessionID != nil {
 		if s.Relay == nil || !s.Relay.End(*dev.LiveSessionID, relay.ReasonOperator, "operator:"+op.Username) {
 			s.endInStore(ctx, *dev.LiveSessionID, relay.ReasonOperator, "operator:"+op.Username, &op.ID, ip)
@@ -299,6 +303,8 @@ func (b PresenceBackend) Online(ctx context.Context, id, ip string, st presence.
 // de bloqueo y el UAC) en vez del programa del usuario.
 func (b PresenceBackend) Ready(ctx context.Context, id string) {
 	s := b.S
+	// Inventario: si el último es viejo (o no hay), se pide en segundo plano.
+	go s.refreshInventoryIfStale(id)
 	// La marca vigente (nombre e ícono): el agente la aplica si cambió.
 	if s.Presence != nil {
 		s.Presence.Send(id, brandMsg(s.Brand(ctx)))
@@ -420,6 +426,9 @@ func (b PresenceBackend) Offline(ctx context.Context, id string) {
 	}
 	if d.LiveSessionID != nil {
 		b.S.endDeviceSession(ctx, *d.LiveSessionID, "device_offline")
+	}
+	if b.S.Terminals != nil {
+		b.S.Terminals.CloseDevice(id, terminal.ReasonDeviceOffline)
 	}
 	user := ""
 	if d.WinUser != nil {

@@ -5,8 +5,12 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -75,6 +79,42 @@ func migrateSQL(ctx context.Context, sqlDB *sql.DB) error {
 	}
 	_, err = p.Up(ctx)
 	return err
+}
+
+// MigrateTo aplica las migraciones hasta la versión v (para restaurar un respaldo de
+// una versión anterior: se arma su esquema, se cargan los datos y después Migrate).
+func MigrateTo(ctx context.Context, pool *pgxpool.Pool, v int64) error {
+	sqlDB := stdlib.OpenDBFromPool(pool)
+	defer sqlDB.Close()
+	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, mustSub())
+	if err != nil {
+		return err
+	}
+	_, err = p.UpTo(ctx, v)
+	return err
+}
+
+// LatestVersion es la última migración que trae este servidor (por los nombres de los
+// archivos: 00017_algo.sql → 17).
+func LatestVersion() (int64, error) {
+	entries, err := fs.ReadDir(mustSub(), ".")
+	if err != nil {
+		return 0, err
+	}
+	var max int64
+	for _, e := range entries {
+		num, _, ok := strings.Cut(e.Name(), "_")
+		if !ok || !strings.HasSuffix(e.Name(), ".sql") {
+			continue
+		}
+		if v, err := strconv.ParseInt(num, 10, 64); err == nil && v > max {
+			max = v
+		}
+	}
+	if max == 0 {
+		return 0, errors.New("sin migraciones")
+	}
+	return max, nil
 }
 
 // MigrateDownAll revierte todas las migraciones (solo para pruebas).

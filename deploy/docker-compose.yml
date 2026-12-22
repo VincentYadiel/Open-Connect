@@ -48,9 +48,12 @@ services:
       AGENT_EXE_PATH: ${AGENT_EXE_PATH:-/agent/OpenConnect.exe}
       CODE_TTL: ${CODE_TTL:-10m}
       AUDIT_RETENTION: ${AUDIT_RETENTION:-8760h}
+      # Respaldos en la carpeta del servidor (los otros destinos se configuran en la consola).
+      BACKUP_DIR: /backups
     secrets: [db_password, pepper, totp_enc_key, update_signing_key, setup_code]
     volumes:
       - ${SOPORTE_DATA_DIR:?falta SOPORTE_DATA_DIR en deploy/.env}/agent:/agent-custom:ro
+      - ${SOPORTE_DATA_DIR}/backups:/backups
     networks:
       backend: {}
       frontend:

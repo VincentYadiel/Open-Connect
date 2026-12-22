@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -32,20 +33,24 @@ type Device struct {
 	LiveSessionID *string `json:"live_session_id,omitempty"`
 	// LastHost: nombre del servidor por el que se conectó la última vez.
 	LastHost string `json:"last_host,omitempty"`
+	// Inventory: el último inventario (JSON ya validado) y cuándo llegó.
+	Inventory   json.RawMessage `json:"inventory,omitempty"`
+	InventoryAt *time.Time      `json:"inventory_at,omitempty"`
 }
 
 const deviceCols = `d.id::text, d.client_id, c.name, c.company, d.public_key, d.hostname, d.win_user, d.agent_version,
 	d.enrolled_at, d.last_seen_at, d.last_ip, d.revoked_at,
 	(SELECT s.id::text FROM support_sessions s WHERE s.device_id = d.id
 		AND s.state IN ('redeemed','agent_connected','consented','active') ORDER BY s.created_at DESC LIMIT 1),
-	coalesce(d.last_host, '')`
+	coalesce(d.last_host, ''), d.inventory, d.inventory_at`
 
 const deviceFrom = ` FROM devices d JOIN clients c ON c.id = d.client_id`
 
 func scanDevice(row pgx.Row) (*Device, error) {
 	var d Device
 	err := row.Scan(&d.ID, &d.ClientID, &d.ClientName, &d.ClientCompany, &d.PublicKey, &d.Hostname, &d.WinUser,
-		&d.AgentVersion, &d.EnrolledAt, &d.LastSeenAt, &d.LastIP, &d.RevokedAt, &d.LiveSessionID, &d.LastHost)
+		&d.AgentVersion, &d.EnrolledAt, &d.LastSeenAt, &d.LastIP, &d.RevokedAt, &d.LiveSessionID, &d.LastHost,
+		&d.Inventory, &d.InventoryAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -319,4 +324,13 @@ func (s *Store) SetDeviceHost(ctx context.Context, id, host string) (string, err
 		FROM (SELECT id, coalesce(last_host, '') AS last_host FROM devices WHERE id=$1) old
 		WHERE d.id = old.id RETURNING old.last_host`, id, host).Scan(&prev)
 	return prev, err
+}
+
+// SaveInventory guarda el inventario (JSON ya validado) de un equipo.
+func (s *Store) SaveInventory(ctx context.Context, id string, inventory []byte, at time.Time) error {
+	tag, err := s.pool.Exec(ctx, `UPDATE devices SET inventory=$2, inventory_at=$3 WHERE id=$1`, id, inventory, at)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
 }

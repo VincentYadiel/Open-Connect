@@ -81,11 +81,13 @@ func (s *Server) routes() {
 
 	// Público: canje de código y handshake del agente.
 	s.public.HandleFunc("POST /api/public/redeem", s.handleRedeem)
+	s.public.HandleFunc("GET /android/app.apk", s.handleAndroidAPK)
 	s.public.HandleFunc("POST /api/agent/handshake", s.handleHandshake)
 	s.public.HandleFunc("GET /ws/agent", s.handleAgentWS)
 	// Acceso desatendido: inscripción del equipo y conexión permanente del servicio.
 	s.public.HandleFunc("POST /api/device/enroll", s.handleEnroll)
 	s.public.HandleFunc("GET /ws/device", s.handleDeviceWS)
+	s.public.HandleFunc("GET /ws/device/terminal", s.handleDeviceTerminalWS)
 	s.public.HandleFunc("GET /api/device/agent", s.handleAgentDownload)
 
 	// Consola del operador.
@@ -100,6 +102,13 @@ func (s *Server) routes() {
 	// Cierre por inactividad: señal de actividad y tiempo restante.
 	s.console.HandleFunc("POST /api/activity", s.requireOrigin(s.requireSession(s.handleActivity)))
 	s.console.HandleFunc("GET /api/session", s.requireSession(s.handleSessionStatus))
+	s.console.HandleFunc("GET /api/backups/settings", s.requireAdmin(s.handleGetBackupSettings))
+	s.console.HandleFunc("PUT /api/backups/settings", s.requireOrigin(s.requireAdmin(s.handleSaveBackupSettings)))
+	s.console.HandleFunc("POST /api/backups/test", s.requireOrigin(s.requireAdmin(s.handleTestBackup)))
+	s.console.HandleFunc("POST /api/backups/run", s.requireOrigin(s.requireAdmin(s.handleRunBackup)))
+	s.console.HandleFunc("GET /api/backups", s.requireAdmin(s.handleListBackups))
+	s.console.HandleFunc("GET /api/backups/file/{name}", s.requireAdmin(s.handleDownloadBackup))
+	s.console.HandleFunc("POST /api/backups/restore", s.requireOrigin(s.requireAdmin(s.handleRestoreBackup)))
 	s.console.HandleFunc("GET /api/security", s.requireAdmin(s.handleGetSecurity))
 	s.console.HandleFunc("PUT /api/security", s.requireOrigin(s.requireAdmin(s.handleUpdateSecurity)))
 	// Propia cuenta: configurar (con la contraseña temporal), contraseña y TOTP.
@@ -122,10 +131,12 @@ func (s *Server) routes() {
 	s.console.HandleFunc("POST /api/webhooks", s.requireOrigin(s.requireAdmin(s.handleAddWebhook)))
 	s.console.HandleFunc("DELETE /api/webhooks/{id}", s.requireOrigin(s.requireAdmin(s.handleDeleteWebhook)))
 	s.console.HandleFunc("POST /api/webhooks/{id}/test", s.requireOrigin(s.requireAdmin(s.handleTestWebhook)))
+	s.console.HandleFunc("PUT /api/webhooks/{id}/lang", s.requireOrigin(s.requireAdmin(s.handleWebhookLang(false))))
 	s.console.HandleFunc("GET /api/account/webhook", s.requireOperator(s.handleGetMyWebhook))
 	s.console.HandleFunc("PUT /api/account/webhook", s.requireOrigin(s.requireOperator(s.handleSetMyWebhook)))
 	s.console.HandleFunc("DELETE /api/account/webhook", s.requireOrigin(s.requireOperator(s.handleDeleteMyWebhook)))
 	s.console.HandleFunc("POST /api/account/webhook/test", s.requireOrigin(s.requireOperator(s.handleTestMyWebhook)))
+	s.console.HandleFunc("PUT /api/account/webhook/lang", s.requireOrigin(s.requireOperator(s.handleWebhookLang(true))))
 	s.console.HandleFunc("GET /api/users", s.requireAdmin(s.handleListUsers))
 	s.console.HandleFunc("POST /api/users", s.requireOrigin(s.requireAdmin(s.handleCreateUser)))
 	s.console.HandleFunc("PUT /api/users/{id}", s.requireOrigin(s.requireAdmin(s.handleUpdateUser)))
@@ -138,6 +149,13 @@ func (s *Server) routes() {
 	s.console.HandleFunc("POST /api/sessions/{id}/end", s.requireOrigin(s.requireOperator(s.handleEndSession)))
 	s.console.HandleFunc("GET /api/agent/latest", s.requireOperator(s.handleLatestAgent))
 	s.console.HandleFunc("POST /api/devices/{id}/update", s.requireOrigin(s.requireOperator(s.handleUpdateDevice)))
+	s.console.HandleFunc("GET /api/devices/{id}/processes", s.requireOperator(s.handleListProcesses))
+	s.console.HandleFunc("POST /api/devices/{id}/processes/kill", s.requireOrigin(s.requireAdmin(s.handleKillProcess)))
+	s.console.HandleFunc("POST /api/devices/{id}/inventory", s.requireOrigin(s.requireOperator(s.handleRefreshInventory)))
+	s.console.HandleFunc("GET /api/devices/{id}/services", s.requireOperator(s.handleListServices))
+	s.console.HandleFunc("POST /api/devices/{id}/services", s.requireOrigin(s.requireOperator(s.handleServiceAction)))
+	s.console.HandleFunc("POST /api/devices/{id}/terminal", s.requireOrigin(s.requireOperator(s.handleOpenTerminal)))
+	s.console.HandleFunc("GET /ws/terminal/{id}", s.requireOperator(s.handleTerminalWS))
 	s.console.HandleFunc("POST /api/sessions/{id}/sas", s.requireOrigin(s.requireOperator(s.handleSessionSAS)))
 	s.console.HandleFunc("GET /ws/console/{id}", s.requireOperator(s.handleConsoleWS))
 	s.console.HandleFunc("GET /api/audit", s.requireOperator(s.handleAudit))

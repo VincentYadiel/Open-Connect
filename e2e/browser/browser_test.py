@@ -34,7 +34,7 @@ open(upload_src, "wb").write(os.urandom(3_300_000))
 
 with sync_playwright() as p:
     b = p.chromium.launch()
-    ctx = b.new_context(viewport={"width": 1500, "height": 900}, accept_downloads=True,
+    ctx = b.new_context(viewport={"width": 1500, "height": 900}, accept_downloads=True, locale="es-ES",
                         permissions=["clipboard-read", "clipboard-write"])
     # El selector de "Guardar como" no se puede automatizar: se reemplaza por el
     # almacenamiento privado del origen (OPFS), que tiene la misma API de escritura.
@@ -316,6 +316,64 @@ with sync_playwright() as p:
     page.wait_for_timeout(800)
     page.screenshot(path=f"{W}/7-pc.png")
 
+    # Procesos: la pestaña pide la lista al servicio del equipo (en la prueba sale de
+    # /proc del contenedor); se busca y el administrador termina uno.
+    victim = subprocess.Popen(["sleep", "300"])
+    page.click("#pc-tab-procesos")
+    expect(page.locator("#pc-sessions")).to_be_hidden()
+    expect(page.locator("#proc-status")).to_contain_text("procesos ·", timeout=10000)
+    page.fill("#proc-search", "sleep")
+    row = page.locator(f"#proc-body tr[data-pid='{victim.pid}']")
+    expect(row).to_be_visible(timeout=10000)
+    expect(page.locator("#proc-count")).to_contain_text(" de ")
+    page.screenshot(path=f"{W}/7b-procesos.png")
+    row.locator("button", has_text="Terminar").click()
+    expect(page.locator("#proc-msg")).to_contain_text("Se terminó «sleep»")
+    victim.wait(timeout=10)
+    expect(row).to_have_count(0, timeout=10000)
+    page.fill("#proc-search", "")
+
+    # Inventario: llegó solo al conectarse el servicio; servicios: iniciar uno.
+    expect(page.locator("#inv-card")).to_contain_text("Windows 11 Pro (simulado)", timeout=15000)
+    expect(page.locator("#inv-card")).to_contain_text("Windows Defender (activo, al día)")
+    expect(page.locator("#inv-card")).to_contain_text("127.0.0.1")
+    page.click("#pc-tab-servicios")
+    srow = page.locator("#svc-body tr[data-service='wuauserv']")
+    expect(srow).to_contain_text("Detenido", timeout=10000)
+    srow.locator("button", has_text="Iniciar").click()
+    expect(page.locator("#svc-msg")).to_contain_text("En ejecución", timeout=10000)
+    expect(srow).to_contain_text("En ejecución")
+    expect(page.locator("#svc-body tr[data-service='Fax']")).not_to_contain_text("Iniciar")
+    page.screenshot(path=f"{W}/7d-servicios.png")
+
+    # Terminal: el servicio abre un shell (sh en la prueba); comandos, carpeta,
+    # detener lo que corre y cerrar.
+    page.click("#pc-tab-terminal")
+    expect(page.locator("#pc-procs")).to_be_hidden()
+    page.click("#term-open")
+    expect(page.locator("#term-prompt")).to_contain_text("PS /", timeout=10000)
+    expect(page.locator("#term-input")).to_be_focused()
+    page.keyboard.type("echo hola-$((40+2))")
+    page.keyboard.press("Enter")
+    expect(page.locator("#term-out")).to_contain_text("hola-42", timeout=10000)
+    page.keyboard.type("cd /tmp")
+    page.keyboard.press("Enter")
+    expect(page.locator("#term-prompt")).to_have_text("PS /tmp> ", timeout=10000)
+    page.keyboard.press("ArrowUp")
+    expect(page.locator("#term-input")).to_have_value("cd /tmp")
+    page.fill("#term-input", "sleep 30")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(300)
+    page.click("#term-stop")
+    expect(page.locator("#term-out")).to_contain_text("terminal nueva", timeout=10000)
+    expect(page.locator("#term-input")).to_be_enabled(timeout=10000)
+    page.screenshot(path=f"{W}/7c-terminal.png")
+    page.click("#term-close")
+    expect(page.locator("#term-status")).to_have_text("Terminal cerrada.")
+    expect(page.locator("#term-open")).to_be_visible()
+    page.click("#pc-tab-sesiones")
+    expect(page.locator("#sessions-body")).to_contain_text("prueba de archivos")
+
     # Mover de empresa: a Beta desde la ficha; Acme no se puede borrar con PCs, Beta sí
     # una vez vacía; y de vuelta a Acme con «Asignar equipos» (PCs sin empresa).
     page.click("#move-client")
@@ -368,7 +426,7 @@ with sync_playwright() as p:
     page.screenshot(path=f"{W}/9-usuarios.png")
 
     # La técnica entra por primera vez (otro navegador): elige contraseña y TOTP.
-    ctx2 = b.new_context(viewport={"width": 1300, "height": 850})
+    ctx2 = b.new_context(viewport={"width": 1300, "height": 850}, locale="es-ES")
     p2 = ctx2.new_page()
     p2.on("console", lambda m: errors.append("consola 2: " + m.text) if m.type == "error" and not any(c in m.text for c in ("400", "401", "403")) else None)  # 400: contraseña repetida, a propósito
     p2.on("pageerror", lambda e: errors.append("excepción 2: " + str(e)))
@@ -456,7 +514,7 @@ with sync_playwright() as p:
     expect(page.locator("#dlg-temp")).to_be_visible()
     temp3 = page.locator("#temp-password").inner_text()
     page.click("#dlg-temp button[type=submit]")
-    ctx3 = b.new_context(viewport={"width": 1300, "height": 850})
+    ctx3 = b.new_context(viewport={"width": 1300, "height": 850}, locale="es-ES")
     p3 = ctx3.new_page()
     p3.on("console", lambda m: errors.append("consola 3: " + m.text) if m.type == "error" and not any(c in m.text for c in ("401", "403")) else None)
     p3.on("pageerror", lambda e: errors.append("excepción 3: " + str(e)))
@@ -523,7 +581,7 @@ with sync_playwright() as p:
 
     # Reloj del equipo atrasado (como una VM restaurada): la ayuda avisa.
     import datetime
-    ctx4 = b.new_context()  # el reloj falso vale para todo el contexto
+    ctx4 = b.new_context(locale="es-ES")  # el reloj falso vale para todo el contexto
     p4 = ctx4.new_page()
     p4.clock.install(time=datetime.datetime(2026, 7, 13, 12, 0, tzinfo=datetime.timezone.utc))
     p4.goto(PUBLIC + "/")
@@ -576,6 +634,19 @@ with sync_playwright() as p:
     row.locator("button", has_text="Probar").click()
     expect(page.locator("#list-error")).to_contain_text("no respondió bien", timeout=20000)
     expect(row).to_contain_text("Falló")
+    # Idioma de los avisos: el sondeo no redibuja la lista sin cambios (cerraría el
+    # selector abierto); al cambiarlo queda guardado.
+    lang = row.locator("select[name=notice_lang]")
+    expect(lang).to_have_value("es")
+    row.evaluate("(r) => { r.dataset.same = '1'; }")
+    for _ in range(2):
+        with page.expect_response(lambda r: r.url.endswith("/api/webhooks")):
+            pass
+    expect(row).to_have_attribute("data-same", "1")
+    lang.select_option("en")
+    expect(page.locator("#list-error")).to_contain_text("recibe los avisos en inglés")
+    page.reload()
+    expect(row.locator("select[name=notice_lang]")).to_have_value("en")
     page.screenshot(path=f"{W}/18-avisos.png")
     page.evaluate("location.hash = '#/cuenta'")
     expect(page.locator("#mywebhook-current")).to_contain_text("No tienes un webhook propio")
@@ -584,7 +655,35 @@ with sync_playwright() as p:
     page.click("#mywebhook-form button[type=submit]")
     expect(page.locator("#mywebhook-current")).to_contain_text("Discord")
     expect(page.locator("#mywebhook-current")).to_contain_text("https://discord.invalid/…")
+    mine = page.locator("#mywebhook-current select[name=current_lang]")
+    expect(mine).to_have_value("es")
+    mine.select_option("en")
+    expect(page.locator("#mywebhook-msg")).to_have_text("Guardado.")
+    expect(page.locator("#mywebhook-form select[name=notice_lang]")).to_have_value("en")
+    expect(mine).to_have_value("en")
     page.screenshot(path=f"{W}/19-mis-avisos.png")
+
+    # Respaldos: en la carpeta del servidor, cifrados; «Respaldar ahora» y la lista.
+    page.evaluate("location.hash = '#/respaldos'")
+    expect(page.locator("#bk-kind")).to_have_value("local")
+    page.check("#bk-form input[name=enabled]")
+    page.fill("#bk-form input[name=backup_password]", "la contraseña de los respaldos")
+    # Con un destino que tiene su propia contraseña, las dos se mandan por separado.
+    page.select_option("#bk-kind", "smb")
+    page.fill("#bk-fields input[name=password]", "la del recurso")
+    sent = page.evaluate("pageRespaldos.formData()")
+    assert sent["password"] == "la contraseña de los respaldos" and sent["dest"]["password"] == "la del recurso", sent
+    page.select_option("#bk-kind", "local")
+    page.click("#bk-form button[type=submit]")
+    expect(page.locator("#bk-msg")).to_have_text("Guardado.")
+    page.click("#bk-test")
+    expect(page.locator("#bk-msg")).to_contain_text("Conexión correcta")
+    page.click("#bk-run")
+    expect(page.locator("#bk-last")).to_contain_text("bien", timeout=20000)
+    expect(page.locator("#bk-body tr[data-name]")).to_have_count(1)
+    files = [f for f in os.listdir(f"{W}/respaldos") if f.endswith(".ocbak")]
+    assert len(files) == 1 and open(f"{W}/respaldos/{files[0]}", "rb").read(7) == b"OCBAK1\n", files
+    page.screenshot(path=f"{W}/22-respaldos.png")
 
     # Seguridad: redes de la consola (no deja guardar una lista que te deje afuera).
     page.evaluate("location.hash = '#/seguridad'")
@@ -599,6 +698,41 @@ with sync_playwright() as p:
     expect(page.locator("#security-form textarea[name=console_networks]")).to_have_value(
         (my_ip + "/32" if ":" not in my_ip else my_ip + "/128") + "\n10.99.0.0/16")
     page.screenshot(path=f"{W}/21-seguridad.png")
+    page.fill("#security-form textarea[name=console_networks]", "")
+
+    # Inglés, elegido en Mi cuenta: el menú, el título de la página y los errores del
+    # servidor (uno con datos adentro) salen traducidos. Después, de vuelta al español.
+    page.evaluate("location.hash = '#/cuenta'")
+    page.select_option("#lang-select", "en")
+    expect(page.locator("html")).to_have_attribute("lang", "en")
+    expect(page.locator(".side-item[data-nav=equipos] .side-label")).to_have_text("Computers")
+    page.evaluate("location.hash = '#/seguridad'")
+    expect(page.locator("#list-title")).to_have_text("Security")
+    page.fill("#security-form textarea[name=console_networks]", "10.99.0.0/16")
+    page.click("#security-form button[type=submit]")
+    expect(page.locator("#security-msg")).to_contain_text("it would lock you out of the console")
+    page.fill("#security-form textarea[name=console_networks]", "cualquiera")
+    page.click("#security-form button[type=submit]")
+    expect(page.locator("#security-msg")).to_contain_text("invalid network")
+    expect(page.locator("#security-msg")).to_contain_text("use for example")
+    page.evaluate("location.hash = '#/equipos'")
+    expect(page.locator("#list-title")).to_have_text("Computers")
+    page.screenshot(path=f"{W}/23-ingles.png")
+    page.evaluate("location.hash = '#/cuenta'")
+    page.select_option("#lang-select", "es")
+    expect(page.locator("html")).to_have_attribute("lang", "es")
+    expect(page.locator(".side-item[data-nav=equipos] .side-label")).to_have_text("Equipos")
+    # La ayuda en inglés con el enlace «English» (queda guardado) y de vuelta.
+    page.goto(PUBLIC + "/")
+    page.click("a.lang-switch")
+    expect(page.locator("button[type=submit]")).to_have_text("Download the program")
+    page.goto(PUBLIC + "/")
+    expect(page.locator("html")).to_have_attribute("lang", "en")
+    page.screenshot(path=f"{W}/24-ayuda-ingles.png")
+    page.click("a.lang-switch")
+    expect(page.locator("button[type=submit]")).to_have_text("Descargar el programa")
+    page.goto(BASE + "/#/seguridad")
+    expect(page.locator("#security-form")).to_be_visible()
     page.fill("#security-form textarea[name=console_networks]", "")
 
     # Cierre por inactividad (1 minuto para la prueba): aviso, «Seguir conectado» y cierre.

@@ -261,6 +261,53 @@ func TestConsentGate(t *testing.T) {
 	}
 }
 
+// App de Android: los botones de navegación pasan; si el cliente aceptó «solo ver», el
+// servidor descarta toda la entrada y se lo dice a la consola.
+func TestAndroidNavAndViewOnly(t *testing.T) {
+	e := newEnv(t, testConfig())
+	agent, console := e.connectAndConsent("nav")
+	send(t, console, map[string]any{"type": "input", "kind": "nav", "code": "home"})
+	if in := readUntil(t, agent, "input", ""); in["kind"] != "nav" || in["code"] != "home" {
+		t.Fatalf("nav: %v", in)
+	}
+
+	e2 := newEnv(t, testConfig())
+	console2 := e2.dial("/console", "vo")
+	readUntil(t, console2, "state", StateWaiting)
+	agent2 := e2.dial("/agent", "vo")
+	readUntil(t, agent2, "state", StateAgentConnected)
+	send(t, agent2, map[string]any{"type": "consent", "granted": true, "view_only": true})
+	if v := readUntil(t, console2, "state", StateConsented); v["view_only"] != true {
+		t.Fatalf("la consola no supo que es solo ver: %v", v)
+	}
+	readUntil(t, agent2, "state", StateActive)
+	send(t, console2, mouse(0.5, 0.5))
+	send(t, console2, map[string]any{"type": "input", "kind": "nav", "code": "back"})
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	for {
+		typ, data, err := agent2.Read(ctx)
+		if err != nil {
+			break // nada más llegó: bien
+		}
+		if typ == websocket.MessageText && strings.Contains(string(data), `"input"`) {
+			t.Fatalf("con solo ver llegó entrada al equipo: %s", data)
+		}
+	}
+}
+
+func TestNavValidation(t *testing.T) {
+	bad := []Input{{Kind: "nav", Code: "power"}, {Kind: "nav", Code: "back", Key: "x"}, {Kind: "nav"}}
+	for _, in := range bad {
+		if in.Validate() == nil {
+			t.Fatalf("aceptó %+v", in)
+		}
+	}
+	if (&Input{Kind: "nav", Code: "recents"}).Validate() != nil {
+		t.Fatal("rechazó recents")
+	}
+}
+
 func TestConsentDenied(t *testing.T) {
 	e := newEnv(t, testConfig())
 	console := e.dial("/console", "s")

@@ -24,6 +24,11 @@ type webhookReq struct {
 	Name string `json:"name"`
 	Kind string `json:"kind"`
 	URL  string `json:"url"`
+	Lang string `json:"lang"` // idioma de los avisos: es (por defecto) o en
+}
+
+type webhookLangReq struct {
+	Lang string `json:"lang"`
 }
 
 func (s *Server) handleListWebhooks(w http.ResponseWriter, r *http.Request) {
@@ -41,7 +46,7 @@ func (s *Server) handleAddWebhook(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	wh, err := s.svc.AddWebhook(r.Context(), operatorFrom(r), req.Name, req.Kind, req.URL, s.clientIP(r))
+	wh, err := s.svc.AddWebhook(r.Context(), operatorFrom(r), req.Name, req.Kind, req.URL, req.Lang, s.clientIP(r))
 	if err != nil {
 		s.webhookError(w, err)
 		return
@@ -73,6 +78,30 @@ func (s *Server) handleTestWebhook(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// handleWebhookLang cambia el idioma de un webhook general (mine false) o del propio.
+func (s *Server) handleWebhookLang(mine bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var id int64
+		if !mine {
+			var ok bool
+			if id, ok = pathID(w, r); !ok {
+				return
+			}
+		}
+		var req webhookLangReq
+		if err := readJSON(w, r, &req); err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		wh, err := s.svc.SetWebhookLang(r.Context(), operatorFrom(r), id, mine, req.Lang, s.clientIP(r))
+		if err != nil {
+			s.webhookError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, wh)
+	}
+}
+
 func (s *Server) handleGetMyWebhook(w http.ResponseWriter, r *http.Request) {
 	wh, err := s.svc.MyWebhook(r.Context(), operatorFrom(r))
 	if err != nil {
@@ -88,7 +117,7 @@ func (s *Server) handleSetMyWebhook(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	wh, err := s.svc.SetMyWebhook(r.Context(), operatorFrom(r), req.Kind, req.URL, s.clientIP(r))
+	wh, err := s.svc.SetMyWebhook(r.Context(), operatorFrom(r), req.Kind, req.URL, req.Lang, s.clientIP(r))
 	if err != nil {
 		s.webhookError(w, err)
 		return

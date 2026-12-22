@@ -28,6 +28,8 @@ NoNewPrivileges=yes
 CapabilityBoundingSet=
 AmbientCapabilities=
 ProtectSystem=strict
+# Lo único que escribe: los respaldos en la carpeta del servidor.
+ReadWritePaths=/var/lib/open-connect/backups
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

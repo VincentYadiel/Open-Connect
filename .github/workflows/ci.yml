@@ -51,6 +51,14 @@ jobs:
       - name: Windows (clippy, compilación cruzada)
         run: agent/build-windows.sh check
 
+  android:
+    name: App de Android
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pruebas y lint
+        run: android/build-android.sh test
+
   scripts:
     name: Scripts
     runs-on: ubuntu-24.04

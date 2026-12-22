@@ -108,14 +108,15 @@ pub fn roots() -> Vec<Entry> {
     let home =
         std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
     if let Some(h) = &home {
+        // Con los nombres que muestra Windows en el idioma del equipo.
         for (label, sub) in [
-            ("Escritorio", "Desktop"),
-            ("Documentos", "Documents"),
-            ("Descargas", "Downloads"),
+            (tr!("Escritorio", "Desktop"), "Desktop"),
+            (tr!("Documentos", "Documents"), "Documents"),
+            (tr!("Descargas", "Downloads"), "Downloads"),
         ] {
             out.extend(root_entry(label, &h.join(sub)));
         }
-        out.extend(root_entry("Carpeta personal", h));
+        out.extend(root_entry(tr!("Carpeta personal", "Home folder"), h));
     }
     if cfg!(windows) {
         for letter in b'A'..=b'Z' {

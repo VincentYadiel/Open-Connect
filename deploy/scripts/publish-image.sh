@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Compila la imagen del server (con el agente adentro) y la sube al registro:
+# Compila la imagen del server (con el agente y la app de Android adentro; la app se
+# compila antes con android/build-android.sh) y la sube al registro:
 #   OC_IMAGE_REPO:<versión> y OC_IMAGE_REPO:latest
 #
 #   OC_IMAGE_REPO=ghcr.io/vincentyadiel/open-connect deploy/scripts/publish-image.sh
@@ -11,6 +12,8 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 : "${OC_IMAGE_REPO:?falta OC_IMAGE_REPO (ej. ghcr.io/vincentyadiel/open-connect)}"
 push="${OC_PUSH_REPO:-$OC_IMAGE_REPO}"
+apk="$root/android/build/OpenConnect.apk"
+[[ -f "$apk" ]] || { echo "falta $apk: corre antes android/build-android.sh" >&2; exit 1; }
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/agent/Cargo.toml" | head -1)"
 docker build -q -f "$root/deploy/Dockerfile" --build-arg OC_UPDATE_PUBKEY= \
   -t "$push:$version" -t "$push:latest" "$root" >/dev/null

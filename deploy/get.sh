@@ -80,6 +80,9 @@ if [[ -f "$app/.env" ]]; then
   else
     echo "OC_IMAGE=$IMAGE" >> "$app/.env"
   fi
+  # Carpeta de respaldos (desde la 0.16.0): la escribe el servidor (uid 65532).
+  data="$(sed -n 's/^SOPORTE_DATA_DIR=//p' "$app/.env" | tail -1)"
+  [[ -n "$data" ]] && install -d -m 700 -o 65532 -g 65532 "$data/backups"
   (cd "$app" && docker compose pull -q && docker compose up -d)
   step "Actualizado a $VERSION"
   echo "La consola ofrece «Actualizar» en los equipos con un agente anterior."
