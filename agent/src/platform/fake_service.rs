@@ -20,10 +20,14 @@ pub fn data_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("openconnect-data"))
 }
 
+/// Igual que en Windows.
+pub const EXIT_REJECTED: u32 = 4;
+
 pub fn install(payload: &Payload) -> Result<(), String> {
     let p = super::Native::new();
-    let cfg = device::enroll_and_save(payload, &p.hostname(), &p.username(), &data_dir())?;
-    logf!("instalado: equipo {}", cfg.device_id);
+    let new = device::enroll_new(payload, &p.hostname(), &p.username(), &data_dir())?;
+    device::save_enrolled(&data_dir(), &new)?;
+    logf!("instalado: equipo {}", new.cfg.device_id);
     Ok(())
 }
 

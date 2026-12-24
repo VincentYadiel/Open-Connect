@@ -73,6 +73,7 @@ func (s *Server) routes() {
 	// Marca propia: estilos e imágenes (en los dos hosts).
 	for _, mux := range []*routeMux{s.public, s.console} {
 		mux.HandleFunc("GET /brand.css", s.handleBrandCSS)
+		mux.HandleFunc("GET /brand/initials.svg", s.handleBrandInitials)
 		mux.HandleFunc("GET /brand/logo", s.serveAsset(app.BrandLogo))
 		mux.HandleFunc("GET /brand/background", s.serveAsset(app.BrandBackground))
 	}
@@ -82,6 +83,8 @@ func (s *Server) routes() {
 	// Público: canje de código y handshake del agente.
 	s.public.HandleFunc("POST /api/public/redeem", s.handleRedeem)
 	s.public.HandleFunc("GET /android/app.apk", s.handleAndroidAPK)
+	s.public.HandleFunc("GET /instalar", s.handleInstallPage)
+	s.public.HandleFunc("POST /api/public/installer", s.handlePublicInstaller)
 	s.public.HandleFunc("POST /api/agent/handshake", s.handleHandshake)
 	s.public.HandleFunc("GET /ws/agent", s.handleAgentWS)
 	// Acceso desatendido: inscripción del equipo y conexión permanente del servicio.
@@ -169,6 +172,10 @@ func (s *Server) routes() {
 	s.console.HandleFunc("POST /api/companies", s.requireOrigin(s.requireOperator(s.handleCreateCompany)))
 	s.console.HandleFunc("PUT /api/companies/{id}", s.requireOrigin(s.requireOperator(s.handleRenameCompany)))
 	s.console.HandleFunc("DELETE /api/companies/{id}", s.requireOrigin(s.requireOperator(s.handleDeleteCompany)))
+	s.console.HandleFunc("GET /api/companies/{id}/installers", s.requireOperator(s.handleListInstallers))
+	s.console.HandleFunc("POST /api/companies/{id}/installers", s.requireOrigin(s.requireOperator(s.handleCreateInstaller)))
+	s.console.HandleFunc("DELETE /api/installers/{id}", s.requireOrigin(s.requireOperator(s.handleDeleteInstaller)))
+	s.console.HandleFunc("GET /api/installers/{id}/file", s.requireOperator(s.handleInstallerFile))
 	s.console.HandleFunc("POST /api/clients/move", s.requireOrigin(s.requireOperator(s.handleMoveClients)))
 	s.console.HandleFunc("GET /api/devices", s.requireOperator(s.handleListDevices))
 	s.console.HandleFunc("POST /api/devices/{id}/connect", s.requireOrigin(s.requireOperator(s.handleConnectDevice)))

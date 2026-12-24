@@ -90,6 +90,18 @@ Auditoría: `clipboard_to_device` y `clipboard_from_device` con `bytes` (tamaño
 
 **Un solo programa (desde 2026-11-28):** al canjear un código, el overlay lleva `ticket` **y** `enroll` (token por la empresa del cliente de la sesión, o sin empresa). El programa, si el servicio no está instalado (o es de otra versión), se relanza con UAC (`--install`) para instalarse, muestra «Open Connect se instaló correctamente» y **termina**: el token de inscripción recuerda la sesión del código (`enrollment_tokens.session_id`), al inscribirse la sesión pasa a ser del equipo y, en cuanto el servicio se conecta (`Ready`, justo después de `ok`), el servidor gasta el ticket y le manda `connect` para esa sesión (`device_connect` con `via: code`). Así la atiende el auxiliar como SYSTEM (pantalla de bloqueo, UAC). Si ya estaba instalada esta versión, el programa atiende la sesión él mismo, sin ventana de permiso (como usuario: para bloqueo y UAC, usar **Conectar**). Si el cliente rechaza el UAC, la sesión sigue como antes, con la ventana de permiso. La consola ya no tiene botón de instalador; los endpoints siguen para pruebas.
 
+**Instaladores por empresa** (0.18.0, tabla `company_installers`): el token sirve para muchas PCs, con vencimiento y límite
+opcionales. La consola los maneja en `GET|POST /api/companies/{id}/installers` (`{"days","max_uses"}`, 0 = sin vencimiento /
+sin límite), `DELETE /api/installers/{id}` (anular) y `GET /api/installers/{id}/file`. El enlace es
+`https://ayuda…/instalar#<token>`: el token va en el fragmento, que el navegador no manda; la página lo pone en
+`POST /api/public/installer` (formulario `token`), que responde el `.exe` con el overlay `enroll`. Se guarda el SHA-256 del
+token y el token cifrado con `TOTP_ENC_KEY` (para volver a mostrar el enlace). Sin cuadros: `OpenConnect.exe --install`
+como administrador; sale con 0, 1 (falló) o 4 (el instalador ya no sirve).
+Al inscribirse con uno de estos, el nombre de Windows **no** alcanza para reemplazar a una PC: si ya hay una con ese nombre y
+un equipo vigente, entra como «NOMBRE (2)». La misma máquina lo prueba con `prev_device` (su id anterior) y `prev_sig`
+(Ed25519 con su clave anterior sobre `OpenConnect-device-reinstall-v1\n<token>\n<public_key nueva>`): conserva su PC y no
+gasta el límite. Los tokens de un solo uso ignoran esos dos campos.
+
 1. La consola pide `POST /api/installer {"company"}` (por empresa: el equipo se inscribe en la PC con su propio hostname, que se crea si no existe; reinstalar en la misma PC revoca la inscripción anterior, `device_replaced`) o `POST /api/clients/{id}/installer` (en una PC ya creada), y recibe `OpenConnect-Instalador.exe`: el mismo agente con un overlay que lleva `{"v":1,"server":"https://ayuda…","enroll":"<token>"}` (en lugar de `ticket`). El token es de un solo uso y vence en 24 h (`ENROLL_TTL`); el servidor guarda solo su SHA-256.
 2. En el equipo, el instalador pide UAC (es el consentimiento; no hay más cuadros, solo se avisa si falla), copia el programa sin overlay a `Program Files\Open Connect\OpenConnect.exe` y prepara `ProgramData\Open Connect\` con permisos solo para SYSTEM y Administradores.
 3. Genera una clave Ed25519 nueva e inscribe el equipo:

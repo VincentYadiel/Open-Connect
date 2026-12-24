@@ -85,7 +85,10 @@ fn main() {
         Ok(p) => p,
         Err(e) => {
             logf!("overlay: {e}");
-            platform.notify(&e.to_string());
+            // `--install` puede correr sin nadie delante (directiva de grupo, RMM).
+            if !install_only {
+                platform.notify(&e.to_string());
+            }
             std::process::exit(1);
         }
     };
@@ -96,7 +99,11 @@ fn main() {
         if let Err(e) = &r {
             logf!("instalación: {e}");
         }
-        std::process::exit(if r.is_ok() { 0 } else { 1 });
+        std::process::exit(match r {
+            Ok(()) => 0,
+            Err(e) if e == device::installer_rejected() => platform::EXIT_REJECTED as i32,
+            Err(_) => 1,
+        });
     }
 
     // Un solo programa: si trae token de inscripción, se instala como servicio (aviso
@@ -124,10 +131,21 @@ fn main() {
                 ));
                 std::process::exit(0);
             }
-            Err(e) => logf!("instalación: {e}"),
-        }
-        if payload.ticket.is_none() {
-            std::process::exit(1);
+            Err(e) => {
+                logf!("instalación: {e}");
+                // Sin código no hay sesión que atender: se dice por qué no se instaló.
+                if payload.ticket.is_none() {
+                    platform.notify(&if e == device::installer_rejected() {
+                        e
+                    } else {
+                        tr!(
+                            format!("{} no se instaló: {e}", brand::name()),
+                            format!("{} was not installed: {e}", brand::name())
+                        )
+                    });
+                    std::process::exit(1);
+                }
+            }
         }
     }
 

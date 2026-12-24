@@ -18,7 +18,7 @@ import (
 var (
 	// Sin sesión (login, asistente, página y recursos).
 	routesOpen = []string{
-		"GET /healthz", "GET /{$}", "GET /static/", "GET /brand.css", "GET /brand/logo", "GET /brand/background",
+		"GET /healthz", "GET /{$}", "GET /static/", "GET /brand.css", "GET /brand/logo", "GET /brand/background", "GET /brand/initials.svg",
 		"POST /api/auth/login", "POST /api/auth/passkey/begin", "POST /api/auth/passkey/finish",
 		"GET /api/setup", "POST /api/setup/begin", "POST /api/setup",
 	}
@@ -142,7 +142,7 @@ func TestEveryConsoleRouteIsProtected(t *testing.T) {
 	// Ninguna ruta de la consola existe en el host público.
 	for _, p := range patterns {
 		method, path := concrete(p)
-		if contains([]string{"GET /healthz", "GET /{$}", "GET /static/", "GET /brand.css", "GET /brand/logo", "GET /brand/background"}, p) {
+		if contains([]string{"GET /healthz", "GET /{$}", "GET /static/", "GET /brand.css", "GET /brand/logo", "GET /brand/background", "GET /brand/initials.svg"}, p) {
 			continue
 		}
 		if w := h.do(method, "ayuda.test", path, nil, withOrigin("https://ayuda.test")); w.Code != http.StatusNotFound && w.Code != http.StatusMethodNotAllowed {

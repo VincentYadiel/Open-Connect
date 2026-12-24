@@ -483,6 +483,7 @@ func (s *Store) Purge(ctx context.Context, now time.Time, auditRetention time.Du
 		{`DELETE FROM agent_tickets WHERE expires_at < $1`, now.Add(-24 * time.Hour)},
 		{`DELETE FROM ws_tokens WHERE expires_at < $1`, now.Add(-24 * time.Hour)},
 		{`DELETE FROM enrollment_tokens WHERE expires_at < $1`, now.Add(-24 * time.Hour)},
+		{`DELETE FROM company_installers WHERE expires_at < $1`, now.Add(-30 * 24 * time.Hour)},
 	}
 	for _, st := range stmts {
 		tag, err := s.pool.Exec(ctx, st.q, st.arg)

@@ -86,7 +86,11 @@ fn relaunch_elevated(params: &str) -> Result<u32, String> {
     unsafe {
         if let Err(e) = ShellExecuteExW(&mut info) {
             if e.code() == ERROR_CANCELLED.to_hresult() {
-                return Err("no se aceptó el aviso de permisos de administrador".into());
+                return Err(tr!(
+                    "no se aceptó el aviso de permisos de administrador",
+                    "the administrator permission prompt was not accepted"
+                )
+                .into());
             }
             return Err(format!("no se pudo pedir permisos de administrador: {e}"));
         }
@@ -146,6 +150,9 @@ fn service_exists() -> bool {
     }
 }
 
+/// Código de salida de `--install` si el servidor no aceptó el instalador.
+pub const EXIT_REJECTED: u32 = 4;
+
 /// Instala el acceso desatendido. Sin cuadros: aceptar el aviso de Windows (UAC)
 /// es el consentimiento. Los mensajes los decide quien llama.
 pub fn install(payload: &Payload) -> Result<(), String> {
@@ -153,7 +160,11 @@ pub fn install(payload: &Payload) -> Result<(), String> {
         // Otra copia de este mismo .exe, con permisos, solo instala (no abre la sesión).
         return match relaunch_elevated("--install") {
             Ok(0) => Ok(()),
-            Ok(code) => Err(format!("el instalador terminó con el código {code}")),
+            Ok(EXIT_REJECTED) => Err(device::installer_rejected().into()),
+            Ok(code) => Err(tr!(
+                format!("el instalador terminó con el código {code}"),
+                format!("the installer ended with code {code}")
+            )),
             Err(e) => Err(e),
         };
     }
@@ -161,6 +172,12 @@ pub fn install(payload: &Payload) -> Result<(), String> {
 }
 
 fn install_elevated(payload: &Payload) -> Result<(), String> {
+    // 0. Inscripción en el servidor, antes de tocar nada: si el instalador venció o no
+    //    hay red, la instalación anterior sigue como estaba. La clave nueva queda en
+    //    memoria (una instalación = una clave); la anterior prueba que es esta máquina.
+    let data = data_dir();
+    let new = device::enroll_new(payload, &super::hostname(), &super::username(), &data)?;
+
     // 1. Si había una instalación anterior, se detienen su servicio y sus auxiliares
     //    (el .exe de Program Files no se puede reemplazar mientras corre).
     remove_legacy_install();
@@ -187,17 +204,14 @@ fn install_elevated(payload: &Payload) -> Result<(), String> {
         }
     }
 
-    // 3. Carpeta de datos protegida y nueva identidad (una instalación = una clave).
-    let data = data_dir();
+    // 3. Carpeta de datos protegida, con la identidad nueva.
     let _ = std::fs::remove_dir_all(&data);
     std::fs::create_dir_all(&data).map_err(|e| format!("crear {}: {e}", data.display()))?;
     protect_dir(&data)?;
+    device::save_enrolled(&data, &new)?;
+    logf!("instalado: equipo {}", new.cfg.device_id);
 
-    // 4. Inscripción en el servidor (gasta el token).
-    let cfg = device::enroll_and_save(payload, &super::hostname(), &super::username(), &data)?;
-    logf!("instalado: equipo {}", cfg.device_id);
-
-    // 5. Servicio y entrada en Aplicaciones.
+    // 4. Servicio y entrada en Aplicaciones.
     create_service(&target)?;
     write_uninstall_entry(&target, exe.len())?;
     start_service()

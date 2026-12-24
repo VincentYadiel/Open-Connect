@@ -77,6 +77,18 @@ with sync_playwright() as p:
     page.click("#login-form button[type=submit]")
     expect(page.locator("#who")).to_have_text("Técnico de prueba")
 
+    # Logo de Open Connect: en el menú, en el ingreso, en la ayuda y en la pestaña.
+    assert page.evaluate("document.querySelector('.side-brand .brand-icon').naturalWidth") > 0
+    ctx0 = b.new_context(viewport={"width": 1100, "height": 760}, locale="es-ES")
+    p0 = ctx0.new_page()
+    for url, sel, shot in ((BASE + "/", ".login-logo", "27-ingreso"), (PUBLIC + "/", ".pub-logo", "28-ayuda-logo"), (PUBLIC + "/instalar", ".pub-logo", "29-instalar-logo")):
+        p0.goto(url)
+        expect(p0.locator(sel + ":visible").first).to_be_visible()
+        assert p0.evaluate("[...document.querySelectorAll('.login-logo, .pub-logo, .brand-icon')].every((i) => i.complete && i.naturalWidth > 0)"), url
+        assert "/static/icon.svg" in p0.locator("link[rel=icon]").get_attribute("href")
+        p0.screenshot(path=f"{W}/{shot}.png")
+    ctx0.close()
+
     # Empresa nueva (vacía) y sesión con código para ella desde su grupo en Equipos:
     # la PC que se instale con el código queda en esa empresa.
     expect(page.locator("#new-client")).to_have_count(0)
@@ -699,6 +711,54 @@ with sync_playwright() as p:
         (my_ip + "/32" if ":" not in my_ip else my_ip + "/128") + "\n10.99.0.0/16")
     page.screenshot(path=f"{W}/21-seguridad.png")
     page.fill("#security-form textarea[name=console_networks]", "")
+
+    # Instaladores de una empresa: crear, copiar el enlace, bajarlo desde la página del
+    # enlace (sin sesión) y desde la consola, y anularlo.
+    page.evaluate("location.hash = '#/equipos'")
+    page.locator("#devices-body tr.group-row[data-company='Acme'] button", has_text="Instalador").click()
+    expect(page.locator("#installers-title")).to_have_text("Instaladores de «Acme»")
+    expect(page.locator("#installers-list")).to_contain_text("Todavía no hay instaladores")
+    page.select_option("#installer-form select[name=days]", "7")
+    page.fill("#installer-form input[name=max_uses]", "25")
+    page.click("#installer-form button[type=submit]")
+    item = page.locator("#installers-list li[data-installer]")
+    expect(item).to_have_count(1)
+    expect(item).to_contain_text("PCs instaladas: 0 de 25")
+    expect(item).to_contain_text("Vence el")
+    item.locator("button", has_text="Copiar comando").click()
+    assert "/api/public/installer" in page.evaluate("navigator.clipboard.readText()")
+    item.locator("button", has_text="Copiar enlace").click()
+    expect(item.locator("button", has_text="Copiado").first).to_be_visible()
+    link = page.evaluate("navigator.clipboard.readText()")
+    assert link.startswith(PUBLIC + "/instalar#"), link.split("#")[0]
+    page.screenshot(path=f"{W}/25-instaladores.png")
+    with page.expect_download() as dl:
+        item.locator("a", has_text="Descargar").click()
+    assert open(dl.value.path(), "rb").read().endswith(b"SOPTKT01")
+    ctx5 = b.new_context(viewport={"width": 1100, "height": 900}, accept_downloads=True, locale="es-ES")
+    p5 = ctx5.new_page()
+    p5.on("pageerror", lambda e: errors.append("excepción 5: " + str(e)))
+    p5.goto(PUBLIC + "/instalar")
+    expect(p5.locator("#inst-missing")).to_be_visible()
+    expect(p5.locator("#inst-button")).to_be_disabled()
+    p5.goto(link)
+    expect(p5.locator("#inst-button")).to_be_enabled()
+    p5.click("a.lang-switch")  # el cambio de idioma conserva el enlace
+    expect(p5.locator("#inst-button")).to_have_text("Download the installer")
+    expect(p5.locator("#inst-button")).to_be_enabled()
+    p5.click("a.lang-switch")
+    expect(p5.locator("#inst-button")).to_have_text("Descargar el instalador")
+    p5.screenshot(path=f"{W}/26-instalar.png", full_page=True)
+    with p5.expect_download() as dl:
+        p5.click("#inst-button")
+    exe5 = open(dl.value.path(), "rb").read()
+    assert exe5.endswith(b"SOPTKT01") and link.split("#")[1].encode() in exe5
+    item.locator("button", has_text="Anular").click()
+    expect(item).to_have_count(0)
+    p5.click("#inst-button")
+    expect(p5.locator(".pub-error[role=alert]").first).to_contain_text("Este instalador venció, se anuló")
+    ctx5.close()
+    page.click("#dlg-installers [data-close]")
 
     # Inglés, elegido en Mi cuenta: el menú, el título de la página y los errores del
     # servidor (uno con datos adentro) salen traducidos. Después, de vuelta al español.

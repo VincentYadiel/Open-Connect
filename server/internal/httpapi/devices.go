@@ -100,6 +100,9 @@ type enrollReq struct {
 	Hostname  string `json:"hostname"`
 	Username  string `json:"username"`
 	Version   string `json:"version"`
+	// Reinstalación en la misma máquina: el equipo anterior y la firma que lo prueba.
+	PrevDevice string `json:"prev_device,omitempty"`
+	PrevSig    string `json:"prev_sig,omitempty"`
 }
 
 // handleEnroll: el instalador inscribe el equipo con su clave pública.
@@ -110,7 +113,8 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dev, err := s.svc.Enroll(r.Context(), app.EnrollRequest{Token: req.Token, PublicKey: req.PublicKey,
-		Hostname: req.Hostname, WinUser: req.Username, Version: req.Version}, s.clientIP(r))
+		Hostname: req.Hostname, WinUser: req.Username, Version: req.Version,
+		PrevDevice: req.PrevDevice, PrevSig: req.PrevSig}, s.clientIP(r))
 	switch {
 	case errors.Is(err, app.ErrRateLimited):
 		writeErr(w, http.StatusTooManyRequests, "demasiados intentos")

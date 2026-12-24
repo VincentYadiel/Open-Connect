@@ -1,11 +1,15 @@
-{{define "mark"}}{{if .LogoURL}}<img class="brand-logo" src="{{.LogoURL}}" alt="">{{else}}<span class="brand-mark">{{.Initials}}</span>{{end}}{{end}}<!doctype html>
+{{define "mark"}}{{if .LogoURL}}<img class="brand-logo" src="{{.LogoURL}}" alt="">{{else if .Default}}<img class="brand-icon" src="{{asset "icon.svg"}}" alt="">{{else}}<span class="brand-mark">{{.Initials}}</span>{{end}}{{end}}<!doctype html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>{{.B.Name}} · Soporte remoto</title>
-<link rel="stylesheet" href="{{asset "style.css"}}">
+{{if .B.LogoURL}}<link rel="icon" href="{{.B.LogoURL}}">
+{{else if .B.Default}}<link rel="icon" type="image/svg+xml" href="{{asset "icon.svg"}}">
+<link rel="apple-touch-icon" href="{{asset "icon-192.png"}}">
+{{else}}<link rel="icon" type="image/svg+xml" href="/brand/initials.svg">
+{{end}}<link rel="stylesheet" href="{{asset "style.css"}}">
 <link rel="stylesheet" href="{{asset "public.css"}}">
 <link rel="stylesheet" href="/brand.css">
 </head>

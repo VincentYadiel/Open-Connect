@@ -120,16 +120,28 @@ type EnrollInput struct {
 	WinUser   string
 	Version   string
 	IP        string
+	// PrevDevice: el equipo anterior de esta misma máquina, ya demostrado con su clave
+	// ("" si no). Solo lo usan los instaladores de empresa.
+	PrevDevice string
+}
+
+// EnrollResult es el equipo inscrito, quién generó el instalador, los equipos que
+// reemplaza y, si fue uno de empresa, el instalador.
+type EnrollResult struct {
+	Device      *Device
+	OperatorID  int64
+	Replaced    []string
+	InstallerID int64
 }
 
 // Enroll usa el token (un solo uso, sin vencer) y crea el equipo. Con un token por
 // empresa, el equipo va a la PC de esa empresa con su hostname (se crea si no existe)
 // y las inscripciones anteriores de esa misma PC con ese hostname quedan revocadas
-// (es una reinstalación). Devuelve también el operador que generó el instalador y
-// los equipos reemplazados.
-func (s *Store) Enroll(ctx context.Context, in EnrollInput, now time.Time) (*Device, int64, []string, error) {
+// (es una reinstalación). Con un instalador de empresa (reutilizable), ver
+// installerClient. ErrInstallerClosed si venció o llegó a su límite.
+func (s *Store) Enroll(ctx context.Context, in EnrollInput, now time.Time) (*EnrollResult, error) {
 	var dev *Device
-	var opID int64
+	var opID, installerID int64
 	var replaced []string
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var tokID int64
@@ -142,9 +154,29 @@ func (s *Store) Enroll(ctx context.Context, in EnrollInput, now time.Time) (*Dev
 			RETURNING id, client_id, company, by_hostname, created_by, session_id::text`, in.TokenHash, now).
 			Scan(&tokID, &clientID, &company, &byHost, &opID, &sessionID)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
-		}
-		if err != nil {
+			var name string
+			var alive, room, same bool
+			err := tx.QueryRow(ctx, `SELECT id, company, created_by, expires_at IS NULL OR expires_at > $2, max_uses IS NULL OR uses < max_uses
+				FROM company_installers WHERE token_hash=$1 FOR UPDATE`, in.TokenHash, now).Scan(&installerID, &name, &opID, &alive, &room)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if !alive {
+				return ErrInstallerClosed
+			}
+			var id int64
+			if id, same, err = installerClient(ctx, tx, in, name, opID, room, now, &replaced); err != nil {
+				return err
+			}
+			clientID = &id
+			if _, err := tx.Exec(ctx, `UPDATE company_installers SET last_used_at=$2, uses = uses + CASE WHEN $3 THEN 0 ELSE 1 END WHERE id=$1`,
+				installerID, now, same); err != nil {
+				return err
+			}
+		} else if err != nil {
 			return err
 		}
 		// Programa del código para una PC ya elegida: el equipo queda en esa PC (con
@@ -188,8 +220,10 @@ func (s *Store) Enroll(ctx context.Context, in EnrollInput, now time.Time) (*Dev
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE enrollment_tokens SET device_id=$2 WHERE id=$1`, tokID, id); err != nil {
-			return err
+		if tokID != 0 {
+			if _, err := tx.Exec(ctx, `UPDATE enrollment_tokens SET device_id=$2 WHERE id=$1`, tokID, id); err != nil {
+				return err
+			}
 		}
 		// La sesión con código del mismo programa pasa a ser de este equipo: la
 		// atenderá el servicio en cuanto se conecte (ver TakeHandoffSession). Si se
@@ -203,7 +237,10 @@ func (s *Store) Enroll(ctx context.Context, in EnrollInput, now time.Time) (*Dev
 		dev, err = scanDevice(tx.QueryRow(ctx, `SELECT `+deviceCols+deviceFrom+` WHERE d.id=$1`, id))
 		return err
 	})
-	return dev, opID, replaced, err
+	if err != nil {
+		return nil, err
+	}
+	return &EnrollResult{Device: dev, OperatorID: opID, Replaced: replaced, InstallerID: installerID}, nil
 }
 
 // revokeSameHost revoca las inscripciones anteriores de esa PC con ese hostname (es

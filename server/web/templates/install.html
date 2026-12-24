@@ -1,0 +1,48 @@
+{{define "mark"}}{{if .LogoURL}}<img class="brand-logo" src="{{.LogoURL}}" alt="">{{else if .Default}}<img class="brand-icon" src="{{asset "icon.svg"}}" alt="">{{else}}<span class="brand-mark">{{.Initials}}</span>{{end}}{{end}}<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{.B.Name}} · Soporte remoto</title>
+{{if .B.LogoURL}}<link rel="icon" href="{{.B.LogoURL}}">
+{{else if .B.Default}}<link rel="icon" type="image/svg+xml" href="{{asset "icon.svg"}}">
+<link rel="apple-touch-icon" href="{{asset "icon-192.png"}}">
+{{else}}<link rel="icon" type="image/svg+xml" href="/brand/initials.svg">
+{{end}}<link rel="stylesheet" href="{{asset "style.css"}}">
+<link rel="stylesheet" href="{{asset "public.css"}}">
+<link rel="stylesheet" href="/brand.css">
+<script src="{{asset "install.js"}}" defer></script>
+</head>
+<body class="public">
+<header class="pub-head">
+  <div class="pub-head-in">
+    {{template "mark" .B}}
+    <span class="brand-name">{{.B.Name}}</span>
+    <span class="pub-tag">Soporte remoto</span>
+  </div>
+</header>
+
+<main class="pub-main">
+  <section class="card pub-card">
+    {{if .B.Default}}<img class="pub-logo" src="{{asset "logo.svg"}}" alt="">{{end}}
+    <h1>Instalar {{.B.Name}}</h1>
+    <p class="muted">Abre esta página en la PC con Windows que quieres agregar.</p>
+    {{if .Error}}<p class="pub-error" role="alert">{{.Error}}</p>{{end}}
+    <p id="inst-missing" class="pub-error hidden" role="alert">El enlace está incompleto. Ábrelo entero, como te lo mandaron.</p>
+    <form method="post" action="/api/public/installer" class="pub-form">
+      <input id="inst-token" type="hidden" name="token">
+      <button id="inst-button" type="submit" class="primary big">Descargar el instalador</button>
+    </form>
+    <ol class="inst-steps">
+      <li>Abre <strong>{{.File}}</strong> desde las descargas del navegador.</li>
+      <li>Si aparece <em>«Windows protegió su PC»</em>, pulsa <strong>Más información</strong> y después <strong>Ejecutar de todas formas</strong>.</li>
+      <li>Acepta el aviso de Windows. Al terminar verás <em>«{{.B.Name}} se instaló correctamente»</em>.</li>
+    </ol>
+    <p class="muted small">Al instalarlo permites que tu soporte técnico se conecte a esta PC cuando haga falta. Verás un ícono junto al reloj mientras esté conectado y puedes desinstalarlo cuando quieras desde Configuración › Aplicaciones.</p>
+  </section>
+</main>
+
+<footer class="pub-foot muted small">{{.B.Name}} · {{.B.HelpFooter}}{{if .B.Credit}}<span class="credit">con tecnología de Open Connect</span>{{end}}<a class="lang-switch" href="{{.Lang.Href}}" lang="{{.Lang.Lang}}" hreflang="{{.Lang.Lang}}">{{.Lang.Text}}</a></footer>
+</body>
+</html>

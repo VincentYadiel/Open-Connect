@@ -678,6 +678,7 @@ function toggleGroup(name) {
 function companyMenu(k) {
   return [
     [t("Nueva sesión para esta empresa"), () => openSessionDialog({ company: k.name })],
+    [t("Instaladores"), () => openInstallersDialog(k)],
     [t("Asignar equipos"), () => openAssignDialog(k)],
     [t("Renombrar"), () => openCompanyDialog(k)],
     [t("Borrar empresa"), () => deleteCompany(k), "danger-text"],
@@ -697,6 +698,7 @@ function groupRow(name, devs, colspan) {
     }));
   if (k) {
     actions.append(
+      el("button", { class: "link", text: t("Instalador"), attrs: { type: "button" }, on: { click: (ev) => { ev.stopPropagation(); openInstallersDialog(k); } } }),
       el("button", { class: "link", text: t("Asignar equipos"), attrs: { type: "button" }, on: { click: (ev) => { ev.stopPropagation(); openAssignDialog(k); } } }),
       moreButton(() => companyMenu(k)));
   }
@@ -733,7 +735,7 @@ function deviceRow(d) {
       d.hostname !== d.client_name ? el("span", { class: "sub", text: d.hostname }) : null),
     el("td", {}, el("span", { class: "dot " + cls }), label),
     el("td", { text: d.win_user || "—" }),
-    el("td", { text: d.online ? "ahora" : fmtSeen(d.last_seen_at) }),
+    el("td", { text: d.online ? t("ahora") : fmtSeen(d.last_seen_at) }),
     ver,
     actions);
 }
@@ -2152,7 +2154,7 @@ function imageCard(kind, title, hint, url, lim) {
   const input = el("input", { attrs: { type: "file", accept: IMAGE_TYPES.join(","), hidden: "", id: kind + "-file" } });
   const preview = url
     ? el("img", { class: "brand-preview " + kind, attrs: { src: url, alt: "" } })
-    : el("p", { class: "muted small", text: kind === "logo" ? t("Sin logo: se usan las iniciales del nombre.") : t("Sin imagen de fondo.") });
+    : el("p", { class: "muted small", text: kind === "logo" ? t("Sin logo: se usa el de Open Connect o, con otro nombre, sus iniciales.") : t("Sin imagen de fondo.") });
   const msg = el("p", { class: "error", attrs: { id: kind + "-msg", role: "alert" } });
   input.addEventListener("change", async () => {
     if (!input.files.length) return;
@@ -2934,7 +2936,7 @@ $("company-form").addEventListener("submit", async (ev) => {
     }
     st.companies = await api("GET", "/api/companies");
     if (companyDone) companyDone(k);
-    else if (!editingCompany) showMsg(t("Empresa «{0}» creada. Para sumarle equipos usa «Nueva sesión» o «Asignar equipos».", k.name), "info");
+    else if (!editingCompany) showMsg(t("Empresa «{0}» creada. Para sumarle equipos usa «Instalador», «Nueva sesión» o «Asignar equipos».", k.name), "info");
     refresh();
   } catch (e) {
     $("company-error").textContent = e.message;
@@ -2958,6 +2960,95 @@ async function deleteCompany(k) {
   }
   refresh();
 }
+
+// ---------- Diálogo: instaladores de una empresa ----------
+// Reutilizables: el mismo programa sirve para muchas PCs y todas quedan en la empresa.
+
+let installersOf = null;
+
+async function openInstallersDialog(k) {
+  installersOf = k;
+  $("installer-form").reset();
+  $("installers-title").textContent = t("Instaladores de «{0}»", k.name);
+  $("installers-list").replaceChildren(el("li", { class: "muted small", text: t("Cargando…") }));
+  cardMsg("installers-msg", "");
+  $("dlg-installers").showModal();
+  await loadInstallers();
+}
+
+async function loadInstallers() {
+  const k = installersOf;
+  if (!k) return;
+  try {
+    const list = await api("GET", "/api/companies/" + k.id + "/installers");
+    if (installersOf !== k) return; // se abrió el de otra empresa
+    $("installers-list").replaceChildren(...(list.length ? list.map(installerItem)
+      : [el("li", { class: "muted small", text: t("Todavía no hay instaladores para esta empresa.") })]));
+  } catch (e) {
+    cardMsg("installers-msg", e.message);
+  }
+}
+
+function copyButton(label, text, hint) {
+  const b = el("button", { class: "ghost sm", text: label, icon: "copy", title: hint, attrs: { type: "button" } });
+  b.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setLabel(b, t("Copiado"), "check");
+      setTimeout(() => setLabel(b, label, "copy"), 1500);
+    } catch {
+      cardMsg("installers-msg", t("El navegador no dejó copiar el texto."));
+    }
+  });
+  return b;
+}
+
+function installerItem(i) {
+  const until = i.expires_at ? new Date(i.expires_at) : null;
+  const when = !until ? t("Sin vencimiento")
+    : (until <= new Date() ? t("Venció el {0}", until.toLocaleString(LANG, { dateStyle: "medium", timeStyle: "short" }))
+      : t("Vence el {0}", until.toLocaleString(LANG, { dateStyle: "medium", timeStyle: "short" })));
+  const uses = i.max_uses ? t("PCs instaladas: {0} de {1}", i.uses, i.max_uses) : t("PCs instaladas: {0}", i.uses);
+  const actions = el("div", { class: "installer-actions" });
+  if (i.open) {
+    actions.append(
+      el("a", { class: "button primary sm", text: t("Descargar"), attrs: { href: "/api/installers/" + i.id + "/file", download: "" } }),
+      copyButton(t("Copiar enlace"), i.link, t("Para mandárselo a alguien: abre la página y descarga el instalador")),
+      copyButton(t("Copiar comando"), i.command, t("Instala sin cuadros: pégalo en un PowerShell abierto como administrador, o úsalo en una directiva de grupo")));
+  }
+  actions.append(el("button", { class: "ghost sm danger-text", text: i.open ? t("Anular") : t("Quitar"), icon: "trash", attrs: { type: "button" }, on: { click: () => removeInstaller(i) } }));
+  return el("li", { class: i.open ? "" : "closed", attrs: { "data-installer": String(i.id) } },
+    el("div", {}, el("strong", { text: when }), " · ", uses),
+    el("div", { class: "muted small", text: t("Creado {0} por {1}", fmtSeen(i.created_at), i.created_by) +
+      (i.last_used_at ? t(" · última PC {0}", fmtSeen(i.last_used_at)) : "") }),
+    actions);
+}
+
+async function removeInstaller(i) {
+  if (i.open && !confirm(t("¿Anular este instalador? Ya no se podrán agregar PCs con él; las que ya se instalaron siguen igual."))) return;
+  try {
+    await api("DELETE", "/api/installers/" + i.id);
+    cardMsg("installers-msg", "");
+  } catch (e) {
+    cardMsg("installers-msg", e.message);
+  }
+  loadInstallers();
+}
+
+$("installer-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  try {
+    await api("POST", "/api/companies/" + installersOf.id + "/installers", { days: Number(f.days.value), max_uses: Number(f.max_uses.value) || 0 });
+    f.reset();
+    cardMsg("installers-msg", t("Instalador creado."), true);
+    loadInstallers();
+  } catch (e) {
+    cardMsg("installers-msg", e.message);
+  }
+});
+// Al cerrar, las PCs que se hayan sumado mientras tanto ya aparecen en la lista.
+$("dlg-installers").addEventListener("close", () => { installersOf = null; });
 
 // ---------- Diálogo: mover PCs a otra empresa ----------
 

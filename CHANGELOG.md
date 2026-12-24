@@ -5,6 +5,23 @@ el instalador de una línea, los paquetes Docker y Linux y el agente de Windows.
 servidor, vuelve a correr el instalador de una línea; las PCs instaladas se actualizan desde la
 consola («Actualizar»).
 
+## 0.18.0
+
+- **Instaladores por empresa**: en el menú de cada empresa (o en «Instalador», en Equipos) se crea un instalador
+  que sirve para **muchas PCs**: cada una queda en esa empresa con su nombre de Windows, sin códigos.
+  - Eliges cuánto vale (1 día a 1 año, o sin vencimiento) y, si quieres, un límite de PCs. Se ve cuántas entraron
+    y se puede **anular** en cualquier momento (las PCs ya instaladas siguen igual).
+  - Tres formas de usarlo: **descargar** el programa, **copiar el enlace** a una página de instalación para mandarlo,
+    o **copiar el comando** de PowerShell, que instala sin cuadros (directiva de grupo, RMM).
+  - Una PC no puede ocupar el lugar de otra por llamarse igual: entra aparte, como «NOMBRE (2)». Reinstalar en la
+    misma máquina sí conserva su lugar (lo prueba con su clave anterior) y no gasta el límite.
+- **Reinstalar es más seguro**: el programa se inscribe antes de tocar la instalación anterior. Un instalador vencido
+  o la falta de red ya no dejan a la PC sin acceso.
+- Si un instalador ya no sirve, el programa lo dice (antes se cerraba sin avisar).
+- **Logo nuevo de Open Connect** (dos monitores unidos por un infinito): consola, ingreso, ayuda, programa de Windows
+  y app de Android. La consola y la ayuda ahora tienen **ícono en la pestaña** del navegador: el de Open Connect o, con
+  marca propia, tu logo (o tus iniciales, si no cargaste uno).
+
 ## 0.17.0
 
 - **Español e inglés en todo**:

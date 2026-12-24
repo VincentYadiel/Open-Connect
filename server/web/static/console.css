@@ -8,6 +8,8 @@ body.console { overflow: hidden; }
 .login { height: 100vh; overflow-y: auto; display: grid; padding: 16px; background: var(--navy); }
 .login > * { margin: auto; }
 .login-card { width: 100%; max-width: 380px; padding: 28px; }
+.login-logo { display: block; width: 150px; height: auto; margin: 0 auto 12px; }
+.login-logo + .login-brand { justify-content: center; }
 .login-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
 .login-brand .brand-name { font-size: 1.3rem; }
 .setup-card { max-width: 440px; }
@@ -126,6 +128,8 @@ a.stat:hover { border-color: #b9c6d3; }
 .bk-fields { display: grid; gap: 0; }
 #bk-list { margin-bottom: 16px; }
 a.button { display: inline-flex; align-items: center; text-decoration: none; border-radius: 4px; }
+a.button.primary { background: var(--blue); color: #fff; font-weight: 600; }
+a.button.primary:hover { background: var(--blue-dark); }
 a.button.ghost { background: #fff; color: var(--fg); border: 1px solid #cfd7df; }
 a.button.sm { padding: 3px 10px; font-size: .85rem; }
 
@@ -173,7 +177,7 @@ input.term-input:focus, input.term-input:focus-visible { outline: 0; border: 0; 
 /* Mi cuenta */
 .account-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
 .account-form { max-width: 420px; }
-.account-form .error.info { color: var(--fg); }
+.account-form .error.info, .dialog .error.info { color: var(--fg); }
 .toolbar .topbar-sep { flex: 1; }
 .card-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .danger-text { color: var(--danger); }
@@ -252,6 +256,12 @@ a.button-link { display: inline-flex; align-items: center; text-decoration: none
 .dialog { border: 0; border-radius: 8px; box-shadow: 0 20px 50px rgba(18,52,77,.3); padding: 22px; width: min(460px, calc(100vw - 32px)); color: var(--fg); }
 .dialog::backdrop { background: rgba(12,37,55,.45); }
 .dialog h2 { margin-top: 0; font-size: 1.1rem; }
+.dialog-wide { width: min(640px, calc(100vw - 32px)); }
+.dialog h3 { margin: 0 0 8px; font-size: 1rem; }
+.installers { list-style: none; margin: 12px 0 18px; padding: 0; display: grid; gap: 8px; max-height: 42vh; overflow: auto; }
+.installers li { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; display: grid; gap: 4px; }
+.installers li.closed { opacity: .7; }
+.installer-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 #session-new-client { margin: -6px 0 10px; }
 

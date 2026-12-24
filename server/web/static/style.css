@@ -19,6 +19,7 @@ body { margin: 0; font: 14px/1.5 "Segoe UI", system-ui, -apple-system, sans-seri
 
 .brand-mark { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 8px;
   background: linear-gradient(135deg, color-mix(in srgb, var(--blue) 78%, #fff), var(--blue)); color: #fff; font-weight: 700; font-size: .85rem; letter-spacing: .02em; flex: none; }
+.brand-icon { width: 34px; height: 34px; flex: none; }
 .brand-logo { height: 32px; width: auto; max-width: 140px; object-fit: contain; flex: none; border-radius: 4px; }
 .brand-name { font-weight: 700; font-size: 1.05rem; }
 .lang-switch { display: inline-block; margin-top: 6px; font-size: .8rem; color: var(--muted); }

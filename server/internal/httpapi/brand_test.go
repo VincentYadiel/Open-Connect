@@ -50,7 +50,8 @@ func TestBrandAPIAndPages(t *testing.T) {
 	// Sin marca: Open Connect, sin crédito, sin logo.
 	page := h.do("GET", "ayuda.test", "/", nil).Body.String()
 	if !strings.Contains(page, "<title>Open Connect · Soporte remoto</title>") || strings.Contains(page, "con tecnología") ||
-		!strings.Contains(page, `<span class="brand-mark">OC</span>`) || !strings.Contains(page, "OpenConnect.exe") {
+		!strings.Contains(page, `<img class="brand-icon" src="/static/icon.svg`) || !strings.Contains(page, `rel="icon" type="image/svg+xml" href="/static/icon.svg`) ||
+		!strings.Contains(page, `class="pub-logo"`) || !strings.Contains(page, "OpenConnect.exe") {
 		t.Fatal("página por defecto")
 	}
 	if w := h.do("GET", "ayuda.test", "/brand.css", nil); w.Code != 200 || w.Body.Len() != 0 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/css") {
@@ -96,7 +97,7 @@ func TestBrandAPIAndPages(t *testing.T) {
 	page = h.do("GET", "ayuda.test", "/", nil).Body.String()
 	for _, want := range []string{"<title>Soporte Acme · Soporte remoto</title>", "Hola de Acme", "Escribe el código que te dio Acme.",
 		"Soporte Acme · Acme S.A.", "con tecnología de Open Connect", "SoporteAcme.exe", "«Soporte Acme se instaló correctamente»",
-		`<span class="brand-mark">SA</span>`, `href="/brand.css"`} {
+		`<span class="brand-mark">SA</span>`, `href="/brand.css"`, `rel="icon" type="image/svg+xml" href="/brand/initials.svg"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("falta %q en la ayuda", want)
 		}
@@ -157,8 +158,21 @@ func TestBrandAPIAndPages(t *testing.T) {
 	if w := h.do("GET", "ayuda.test", "/brand/logo?v=viejo", nil); w.Header().Get("Cache-Control") != "no-cache" {
 		t.Fatal("versión vieja no debe quedar en caché")
 	}
-	if !strings.Contains(h.do("GET", "ayuda.test", "/", nil).Body.String(), `<img class="brand-logo" src="`+logoURL) {
+	page = h.do("GET", "ayuda.test", "/", nil).Body.String()
+	if !strings.Contains(page, `<img class="brand-logo" src="`+logoURL) || !strings.Contains(page, `<link rel="icon" href="`+logoURL) {
 		t.Fatal("la ayuda no muestra el logo")
+	}
+	// Con marca propia, el logo de Open Connect no aparece en ninguna página.
+	for _, host := range []string{"ayuda.test", "consola.test"} {
+		for _, path := range []string{"/", "/instalar", "/?p=android"} {
+			if b := h.do("GET", host, path, nil).Body.String(); strings.Contains(b, "/static/icon.svg") || strings.Contains(b, "/static/icon-192.png") || strings.Contains(b, "/static/logo.svg") {
+				t.Fatalf("%s%s muestra el logo de Open Connect", host, path)
+			}
+		}
+	}
+	if w := h.do("GET", "ayuda.test", "/brand/initials.svg", nil); w.Code != 200 || !strings.Contains(w.Body.String(), ">SA</text>") ||
+		w.Header().Get("Content-Type") != "image/svg+xml" {
+		t.Fatalf("iniciales: %d %s", w.Code, w.Body)
 	}
 	if w := h.do("GET", "ayuda.test", "/api/device/brand-icon", nil); w.Code != 200 || w.Header().Get("Content-Type") != "image/x-icon" {
 		t.Fatalf("ícono: %d", w.Code)

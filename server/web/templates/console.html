@@ -1,11 +1,15 @@
-{{define "mark"}}{{if .LogoURL}}<img class="brand-logo" src="{{.LogoURL}}" alt="">{{else}}<span class="brand-mark">{{.Initials}}</span>{{end}}{{end}}<!doctype html>
+{{define "mark"}}{{if .LogoURL}}<img class="brand-logo" src="{{.LogoURL}}" alt="">{{else if .Default}}<img class="brand-icon" src="{{asset "icon.svg"}}" alt="">{{else}}<span class="brand-mark">{{.Initials}}</span>{{end}}{{end}}<!doctype html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>{{.B.Name}} · Consola</title>
-<link rel="stylesheet" href="{{asset "style.css"}}">
+{{if .B.LogoURL}}<link rel="icon" href="{{.B.LogoURL}}">
+{{else if .B.Default}}<link rel="icon" type="image/svg+xml" href="{{asset "icon.svg"}}">
+<link rel="apple-touch-icon" href="{{asset "icon-192.png"}}">
+{{else}}<link rel="icon" type="image/svg+xml" href="/brand/initials.svg">
+{{end}}<link rel="stylesheet" href="{{asset "style.css"}}">
 <link rel="stylesheet" href="{{asset "console.css"}}">
 <link rel="stylesheet" href="/brand.css">
 <script src="{{asset "i18n-en.js"}}" defer></script>
@@ -20,7 +24,8 @@
 <!-- Login -->
 <section id="view-login" class="login hidden">
   <form id="login-form" class="card login-card">
-    <div class="login-brand">{{template "mark" .B}}<span class="brand-name">{{.B.Name}}</span></div>
+    {{if .B.Default}}<img class="login-logo" src="{{asset "logo.svg"}}" alt="">{{end}}
+    <div class="login-brand">{{if not .B.Default}}{{template "mark" .B}}{{end}}<span class="brand-name">{{.B.Name}}</span></div>
     <p class="muted">Consola del técnico</p>
     <label>Usuario <input name="username" autocomplete="username" required></label>
     <label>Contraseña <input name="password" type="password" autocomplete="current-password" required></label>
@@ -39,7 +44,8 @@
 <!-- Primer ingreso con contraseña temporal: contraseña propia y TOTP -->
 <section id="view-account-setup" class="login hidden">
   <form id="account-setup-form" class="card login-card setup-card">
-    <div class="login-brand">{{template "mark" .B}}<span class="brand-name">{{.B.Name}}</span></div>
+    {{if .B.Default}}<img class="login-logo" src="{{asset "logo.svg"}}" alt="">{{end}}
+    <div class="login-brand">{{if not .B.Default}}{{template "mark" .B}}{{end}}<span class="brand-name">{{.B.Name}}</span></div>
     <h2 class="setup-title">Configura tu cuenta</h2>
     <p class="muted small">Hola, <strong id="as-user"></strong>. Elige tu contraseña y registra tu segundo factor (app de autenticación o passkey) para terminar.</p>
     <label>Contraseña nueva (12 caracteres o más) <input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
@@ -66,7 +72,8 @@
 <!-- Primer arranque: crear el administrador -->
 <section id="view-setup" class="login hidden">
   <form id="setup-form" class="card login-card setup-card">
-    <div class="login-brand">{{template "mark" .B}}<span class="brand-name">{{.B.Name}}</span></div>
+    {{if .B.Default}}<img class="login-logo" src="{{asset "logo.svg"}}" alt="">{{end}}
+    <div class="login-brand">{{if not .B.Default}}{{template "mark" .B}}{{end}}<span class="brand-name">{{.B.Name}}</span></div>
     <h2 class="setup-title">Crear el administrador</h2>
     <div id="setup-step1">
       <p class="muted small">Es la primera vez que se abre esta consola. Usa el código de instalación que mostró <code>setup.sh</code> (también está en <code>secrets/setup_code</code> de la carpeta de datos).</p>
@@ -314,6 +321,31 @@
     <div class="dialog-actions">
       <button type="button" class="ghost" data-close>Cancelar</button>
       <button type="submit" class="primary">Guardar</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="dlg-installers" class="dialog dialog-wide">
+  <h2 id="installers-title"></h2>
+  <p class="muted small">El mismo instalador sirve para muchas PCs: cada una queda en esta empresa con su nombre de Windows, sin códigos. Quien lo tenga puede agregar PCs, pero no entrar a ninguna.</p>
+  <ul id="installers-list" class="installers"></ul>
+  <form id="installer-form">
+    <h3>Crear un instalador</h3>
+    <div class="field-row">
+      <label>Validez
+        <select name="days">
+          <option value="1">1 día</option>
+          <option value="7">7 días</option>
+          <option value="30" selected>30 días</option>
+          <option value="365">1 año</option>
+          <option value="0">Sin vencimiento</option>
+        </select>
+      </label>
+      <label>Límite de PCs (opcional) <input name="max_uses" type="number" min="1" max="10000" placeholder="Sin límite"></label>
+    </div>
+    <p id="installers-msg" class="error" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="ghost" data-close>Cerrar</button>
+      <button type="submit" class="primary">Crear instalador</button>
     </div>
   </form>
 </dialog>

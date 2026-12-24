@@ -1,3 +1,5 @@
+<p align="center"><img src="server/web/static/logo.svg" alt="" width="220"></p>
+
 # Open Connect
 
 Soporte remoto para Windows, de código abierto, que instalas en **tu** servidor. Sin
@@ -9,6 +11,8 @@ cuentas en la nube de nadie: los datos, las claves y las sesiones quedan en tu m
   desinstalación libre desde Aplicaciones.
 - **Teléfonos Android**: desde la misma página de ayuda, una app aparte (con tu nombre y tu
   logo) para ver la pantalla del teléfono o, si el cliente lo permite, tocarla.
+- **Instaladores por empresa**: un mismo programa, enlace o comando de PowerShell para agregar
+  muchas PCs a una empresa, con vencimiento y límite, y se puede anular.
 - **Consola del técnico** (`consola.<tu dominio>`): PCs agrupadas por empresa (cada PC en
   una sola; se pueden mover), en línea o no; **Conectar** cuando quieras (también en la
   pantalla de inicio de sesión, de bloqueo y en los avisos de UAC, con Ctrl+Alt+Supr), transferencia de archivos, sesiones y

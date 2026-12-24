@@ -15,12 +15,14 @@ var (
 	publicTmpl  = parsePage("public.html")
 	consoleTmpl = parsePage("console.html")
 	androidTmpl = parsePage("android.html")
+	installTmpl = parsePage("install.html")
 )
 
 // Mensajes fijos para la página pública: nunca se refleja texto de la URL.
 var publicErrors = map[string]string{
 	"invalid":     "El código no es válido o ya venció. Pídele al técnico uno nuevo.",
 	"limit":       "Demasiados intentos. Espera unos minutos y vuelve a probar.",
+	"installer":   "Este instalador venció, se anuló o llegó a su límite. Pídele al técnico uno nuevo.",
 	"unavailable": "El programa de soporte no está disponible ahora. Avísale al técnico.",
 	"origin": "No se pudo verificar esta página. Revisa que la fecha y la hora de tu equipo sean correctas " +
 		"(si el navegador dice «No es seguro», casi siempre es eso) y vuelve a escribir el código.",

@@ -94,6 +94,20 @@ OC_MODE=direct OC_PUBLIC_HOST=ayuda.miempresa.com OC_CONSOLE_HOST=consola.miempr
 OC_ACME_EMAIL=yo@miempresa.com OC_DATA_DIR=/opt/open-connect OC_START=1 deploy/setup.sh </dev/null
 ```
 
+### Instaladores por empresa
+
+Para agregar varias PCs sin dar un código a cada una: en **Equipos**, «Instalador» junto a la empresa (o
+**Instaladores** en su menú ⋯). Elige la validez y, si quieres, un límite de PCs; el mismo instalador sirve para
+todas y cada una queda en esa empresa con su nombre de Windows.
+
+- **Descargar**: el programa, para llevarlo en un pendrive o una carpeta compartida.
+- **Copiar enlace**: una página para mandarle a alguien, que descarga e instala en su PC.
+- **Copiar comando**: instala sin cuadros desde un PowerShell abierto como administrador, una directiva de grupo
+  (script de inicio) o una herramienta de administración remota.
+
+Quien tenga el instalador puede agregar PCs a esa empresa, pero no entrar a ninguna. Si se filtró, **Anular**: las PCs
+ya instaladas siguen igual. Si una PC nueva se llama igual que otra que ya está, entra como «NOMBRE (2)».
+
 ### Marca propia
 
 En **Marca** (solo administradores) cambias el **nombre del producto**, el **logo**, el **color

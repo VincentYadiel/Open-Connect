@@ -155,11 +155,28 @@ struct EnrollResp {
     device_id: String,
 }
 
-/// Inscribe el equipo con el token del instalador. Devuelve el id del equipo.
-pub fn enroll(
+/// Lo que firma el equipo con su clave anterior al reinstalar, para demostrar que es la
+/// misma máquina (igual que app.ReinstallMessage en Go). Con un instalador de empresa,
+/// que puede circular, el nombre de Windows no alcanza para ocupar el lugar de una PC.
+pub fn reinstall_message(token: &str, new_public_key: &str) -> Vec<u8> {
+    format!("OpenConnect-device-reinstall-v1\n{token}\n{new_public_key}").into_bytes()
+}
+
+/// El instalador ya no sirve: se usó, venció, se anuló o llegó a su límite.
+pub fn installer_rejected() -> &'static str {
+    tr!(
+        "Este instalador ya se usó, venció o se anuló. Pídele al técnico uno nuevo.",
+        "This installer was already used, has expired or was canceled. Ask the technician for a new one."
+    )
+}
+
+/// Inscribe el equipo con el token del instalador. `prev`: la instalación anterior de
+/// esta máquina, si la hay. Devuelve el id del equipo.
+fn enroll(
     server: &str,
     token: &str,
     id: &Identity,
+    prev: Option<&(DeviceConfig, Identity)>,
     hostname: &str,
     username: &str,
 ) -> Result<String, String> {
@@ -168,16 +185,22 @@ pub fn enroll(
         .timeout(Duration::from_secs(30))
         .redirects(0)
         .build();
-    let resp = agent.post(&url).send_json(serde_json::json!({
-        "token": token, "public_key": id.public_key_b64(),
+    let public_key = id.public_key_b64();
+    let mut body = serde_json::json!({
+        "token": token, "public_key": public_key,
         "hostname": hostname, "username": username, "version": VERSION,
-    }));
+    });
+    if let Some((cfg, old)) = prev {
+        body["prev_device"] = cfg.device_id.clone().into();
+        body["prev_sig"] = old.sign_b64(&reinstall_message(token, &public_key)).into();
+    }
+    let resp = agent.post(&url).send_json(body);
     let r: EnrollResp = match resp {
         Ok(r) => r
             .into_json()
             .map_err(|_| "respuesta inválida del servidor".to_string())?,
         Err(ureq::Error::Status(401, _)) => {
-            return Err("Este instalador ya se usó o venció (sirve para un solo equipo durante 24 horas). Pídele al técnico uno nuevo.".into());
+            return Err(installer_rejected().into());
         }
         Err(ureq::Error::Status(code, _)) => {
             return Err(format!("El servidor respondió con el error {code}."));
@@ -740,18 +763,35 @@ where
 }
 
 /// Inscribe el equipo y guarda su configuración y su clave en `dir`.
-pub fn enroll_and_save(
+/// Equipo ya inscrito en el servidor, todavía sin guardar en el disco.
+pub struct Enrolled {
+    pub cfg: DeviceConfig,
+    id: Identity,
+    brand: Option<String>,
+}
+
+/// Inscribe el equipo sin tocar el disco: si el instalador ya no sirve o no hay red,
+/// la instalación anterior (en `dir`) sigue funcionando.
+pub fn enroll_new(
     payload: &overlay::Payload,
     hostname: &str,
     username: &str,
     dir: &Path,
-) -> Result<DeviceConfig, String> {
+) -> Result<Enrolled, String> {
     let token = payload
         .enroll
         .as_deref()
         .ok_or("el programa no es un instalador")?;
     let id = Identity::generate()?;
-    let device_id = enroll(&payload.server, token, &id, hostname, username)?;
+    let prev = load(dir).ok();
+    let device_id = enroll(
+        &payload.server,
+        token,
+        &id,
+        prev.as_ref(),
+        hostname,
+        username,
+    )?;
     let update_key = payload
         .update_key
         .clone()
@@ -761,21 +801,26 @@ pub fn enroll_and_save(
         device_id,
         update_key,
     };
-    save(dir, &cfg, &id)?;
-    if let Some(name) = payload
+    let brand = payload
         .brand
-        .as_deref()
-        .filter(|n| crate::brand::valid_name(n))
-    {
+        .clone()
+        .filter(|n| crate::brand::valid_name(n));
+    Ok(Enrolled { cfg, id, brand })
+}
+
+/// Guarda la inscripción en `dir` (ya protegida por el instalador).
+pub fn save_enrolled(dir: &Path, e: &Enrolled) -> Result<(), String> {
+    save(dir, &e.cfg, &e.id)?;
+    if let Some(name) = &e.brand {
         let b = crate::brand::Brand {
-            name: name.into(),
+            name: name.clone(),
             icon_sha256: String::new(),
         };
         if let Err(e) = crate::brand::save(dir, &b, None) {
             logf!("marca: {e}");
         }
     }
-    Ok(cfg)
+    Ok(())
 }
 
 /// Cuerpo del servicio: lee la configuración y mantiene la presencia hasta `stop`.
@@ -807,6 +852,15 @@ mod tests {
         assert_eq!(b64url(b"foo"), "Zm9v");
         assert_eq!(b64url(&[0xfb, 0xff]), "-_8");
         assert_eq!(b64url(&[0u8; 32]).len(), 43);
+    }
+
+    #[test]
+    fn reinstall_message_matches_server() {
+        // Igual que app.ReinstallMessage (TestReinstallMessage en Go).
+        assert_eq!(
+            reinstall_message("TOK", "CLAVE"),
+            b"OpenConnect-device-reinstall-v1\nTOK\nCLAVE"
+        );
     }
 
     #[test]

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"mime"
 	"net/http"
@@ -22,6 +23,7 @@ type brandView struct {
 	HelpTitle, HelpIntro    string
 	HelpFooter, ExeName     string
 	Credit                  bool
+	Default                 bool // sin marca propia: el logo de Open Connect
 }
 
 // Los textos de la ayuda que siguen con su valor por defecto se muestran en el idioma
@@ -30,6 +32,7 @@ func viewOf(b brand.Brand, lang string) brandView {
 	v := brandView{
 		Name: b.ProductName(), Initials: b.Initials(), HelpTitle: tr(lang, b.HelpTitleText()), HelpIntro: tr(lang, b.HelpIntroText()),
 		HelpFooter: tr(lang, b.HelpFooterText()), ExeName: b.ExeName(), Credit: b.CreditVisible(),
+		Default: !b.Custom(),
 	}
 	if b.LogoSHA != "" {
 		v.LogoURL = "/brand/logo?v=" + b.LogoSHA
@@ -44,6 +47,21 @@ func (s *Server) brandOf(r *http.Request) brand.Brand {
 		return brand.Brand{}
 	}
 	return s.svc.Brand(r.Context())
+}
+
+// handleBrandInitials es el ícono de la pestaña con un nombre propio y sin logo: las
+// iniciales (solo letras y números) sobre el color de la marca.
+func (s *Server) handleBrandInitials(w http.ResponseWriter, r *http.Request) {
+	b := s.brandOf(r)
+	color := b.Color
+	if color == "" {
+		color = brand.DefaultColor
+	}
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = fmt.Fprintf(w, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="%s"/>`+
+		`<text x="32" y="42" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="700" font-size="28" fill="#fff">%s</text></svg>`,
+		html.EscapeString(color), html.EscapeString(b.Initials()))
 }
 
 // handleBrandCSS sirve las reglas de color y fondo (la CSP no permite estilos inline).

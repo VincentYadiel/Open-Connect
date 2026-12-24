@@ -100,6 +100,9 @@ type EnrollRequest struct {
 	Hostname  string
 	WinUser   string
 	Version   string
+	// PrevDevice y PrevSig: reinstalación en la misma máquina (ver ReinstallMessage).
+	PrevDevice string
+	PrevSig    string
 }
 
 // Enroll inscribe un equipo con el token del instalador.
@@ -118,9 +121,15 @@ func (s *Service) Enroll(ctx context.Context, req EnrollRequest, ip string) (*st
 		s.publicFail(ip)
 		return nil, ErrInvalidEnroll
 	}
-	dev, opID, replaced, err := s.Store.Enroll(ctx, store.EnrollInput{TokenHash: th, PublicKey: pk, Hostname: req.Hostname,
-		WinUser: req.WinUser, Version: req.Version, IP: ip}, s.now())
+	res, err := s.Store.Enroll(ctx, store.EnrollInput{TokenHash: th, PublicKey: pk, Hostname: req.Hostname,
+		WinUser: req.WinUser, Version: req.Version, IP: ip, PrevDevice: s.provenDevice(ctx, req)}, s.now())
 	switch {
+	case errors.Is(err, store.ErrInstallerClosed):
+		// El token es de verdad: no cuenta como intento fallido (varias PCs de la misma
+		// oficina pueden probar un instalador vencido).
+		s.audit(ctx, store.AuditEvent{Type: "device_enroll_failed", Actor: "agent", IP: optIP(ip),
+			Meta: map[string]any{"hostname": req.Hostname, "reason": "installer_closed"}})
+		return nil, ErrInvalidEnroll
 	case errors.Is(err, store.ErrNotFound):
 		s.publicFail(ip)
 		s.audit(ctx, store.AuditEvent{Type: "device_enroll_failed", Actor: "agent", IP: optIP(ip)})
@@ -130,15 +139,19 @@ func (s *Service) Enroll(ctx context.Context, req EnrollRequest, ip string) (*st
 	case err != nil:
 		return nil, err
 	}
-	for _, old := range replaced {
+	dev, opID := res.Device, res.OperatorID
+	for _, old := range res.Replaced {
 		if s.Presence != nil {
 			s.Presence.Kick(old)
 		}
 		s.audit(ctx, store.AuditEvent{Type: "device_replaced", Actor: "agent", OperatorID: &opID, IP: optIP(ip),
 			Meta: map[string]any{"device_id": old, "by": dev.ID, "hostname": dev.Hostname}})
 	}
-	s.audit(ctx, store.AuditEvent{Type: "device_enrolled", Actor: "agent", OperatorID: &opID, IP: optIP(ip),
-		Meta: map[string]any{"device_id": dev.ID, "client_id": dev.ClientID, "hostname": dev.Hostname, "win_user": req.WinUser}})
+	meta := map[string]any{"device_id": dev.ID, "client_id": dev.ClientID, "hostname": dev.Hostname, "win_user": req.WinUser}
+	if res.InstallerID != 0 {
+		meta["installer_id"] = res.InstallerID
+	}
+	s.audit(ctx, store.AuditEvent{Type: "device_enrolled", Actor: "agent", OperatorID: &opID, IP: optIP(ip), Meta: meta})
 	return dev, nil
 }
 
