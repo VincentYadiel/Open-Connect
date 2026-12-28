@@ -216,6 +216,8 @@ bajarla. Compilar la app (para desarrollar): `android/build-android.sh`.
 
 ## App de Mac
 
+> Cómo atender una Mac paso a paso, los permisos y los problemas comunes: **[mac.md](mac.md)**. Desde la 0.19.0.
+
 La página de ayuda abierta en una Mac (o con `/?p=mac`) entrega `OpenConnect-mac.zip` (junto al agente) con el
 nombre de **Marca** y los datos de conexión adentro. Viene en la imagen y en el paquete de Linux. Compilarla (para
 desarrollar) solo se puede en una Mac: `agent/build-macos.sh`; con la imagen compilada en tu servidor, copia antes el
@@ -270,9 +272,10 @@ Sin Docker: `sudo -u postgres pg_dump open_connect > /root/respaldo-$(date +%F).
   curl -fsSL https://github.com/VincentYadiel/open-connect/releases/latest/download/install.sh | sudo bash -s -- docker
   ```
 
-  Para una versión concreta, cambia `latest/download` por `download/v0.13.1`.
+  Si se instaló sin Docker, el mismo comando terminado en `linux`. Para una versión concreta, cambia
+  `latest/download` por `download/v0.19.0`.
 - **Desde el código**: `git pull` y `cd deploy && docker compose up -d --build`.
-- **Sin Docker**: descomprime el paquete nuevo y corre `sudo ./install.sh` (ver
+- **Sin Docker, con el paquete**: descomprime el paquete nuevo y corre `sudo ./install.sh` (ver
   [Sin Docker](#sin-docker)).
 
 Al reiniciar se cortan las sesiones abiertas; las PCs se reconectan solas.
@@ -287,7 +290,8 @@ docker compose exec -T postgres psql -U soporte -d soporte -Atc "select max(vers
 Sin Docker: `systemctl status open-connect` y `journalctl -u open-connect`.
 
 **4. Actualizar las PCs**: la imagen trae el agente de su versión. Recarga la consola y
-usa **Equipos › Actualizar** en cada PC.
+usa **Equipos › Actualizar** en cada PC. Las apps de Mac y Android no se actualizan desde ahí: la página de ayuda
+entrega la nueva en la próxima descarga.
 
 **Volver atrás**: pon la versión anterior en `OC_IMAGE` (en `.env`) y restaura el respaldo:
 

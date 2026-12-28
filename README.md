@@ -10,7 +10,7 @@ cuentas en la nube de nadie: los datos, las claves y las sesiones quedan en tu m
   (acceso desatendido), con un ícono junto al reloj mientras estás conectado y
   desinstalación libre desde Aplicaciones.
 - **Mac** (Intel y Apple Silicon, macOS 12.3 o posterior): la misma página de ayuda entrega la app con el código
-  adentro. Pantalla, mouse, teclado, portapapeles y archivos; todavía sin acceso permanente.
+  adentro. Pantalla, mouse, teclado, portapapeles y archivos; todavía sin acceso permanente. Guía: [docs/mac.md](docs/mac.md).
 - **Teléfonos Android**: desde la misma página de ayuda, una app aparte (con tu nombre y tu
   logo) para ver la pantalla del teléfono o, si el cliente lo permite, tocarla.
 - **Instaladores por empresa**: un mismo programa, enlace o comando de PowerShell para agregar
@@ -79,10 +79,12 @@ PCs (servicio) ─────┘
 ```
 
 - `server/`: Go (`net/http`, `pgx`, `coder/websocket`), web sin framework embebida en el binario.
-- `agent/`: Rust, compilado para Windows desde Linux (`x86_64-pc-windows-gnu`).
+- `agent/`: Rust, compilado para Windows desde Linux (`x86_64-pc-windows-gnu`) y para Mac en una Mac
+  (`agent/src/platform/mac`).
+- `android/`: la app de Android (Kotlin).
 - `deploy/`: Dockerfile, `docker-compose.yml`, Caddyfiles por modo, `setup.sh`, instalación
   sin Docker (`deploy/linux/`) y los scripts de versión.
-- `docs/`: [instalación](docs/instalacion.md), [protocolo](docs/protocolo.md) y
+- `docs/`: [instalación](docs/instalacion.md), [atender una Mac](docs/mac.md), [protocolo](docs/protocolo.md) y
   [modelo de amenazas](docs/threat-model.md).
 
 ## Desarrollo
@@ -96,6 +98,8 @@ e2e/browser/run.sh                  # consola en Chromium (Playwright)
 e2e/linux/run.sh                    # instalación sin Docker en contenedores con systemd
 scripts/security-check.sh           # dependencias, rutas protegidas y fuzzing
 agent/build-windows.sh              # agente para Windows
+agent/build-macos.sh                # app de Mac (se corre en una Mac)
+android/build-android.sh            # app de Android
 ```
 
 ## Licencia
