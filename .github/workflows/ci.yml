@@ -86,7 +86,7 @@ jobs:
           }
           tail -3 salida.log
       - uses: actions/upload-artifact@v4
-        if: matrix.os == 'macos-26'
+        if: matrix.os == 'macos-26-intel'
         with:
           name: mac
           path: agent/dist/OpenConnect-mac.zip
@@ -116,7 +116,7 @@ jobs:
                       print(k, "|", en, "|", d.get("es", {}).get(k), "|", d.get("es_419", {}).get(k))
           PY
 
-  # La app que reciben los clientes se compila en macOS 26 (como en release.yml): esa misma
+  # La app que reciben los clientes se compila en macOS 26 con Intel (como en release.yml): esa misma
   # tiene que arrancar en macOS 27.
   mac27:
     name: App de Mac publicada en macOS 27

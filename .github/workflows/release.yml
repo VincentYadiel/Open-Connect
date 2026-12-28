@@ -19,9 +19,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # La app de Mac solo se puede compilar en una Mac.
+  # La app de Mac solo se puede compilar en una Mac. En una Intel (sale igual para los dos
+  # chips): las de chip Apple de GitHub a veces no consiguen turno y se cancela todo.
   mac:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
