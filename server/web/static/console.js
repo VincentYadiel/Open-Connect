@@ -535,6 +535,7 @@ function sessionRow(s, opts) {
   }
   cells.push(
     el("td", {}, s.platform === "android" ? el("span", { class: "plat", icon: "device-mobile", title: t("Teléfono Android") }) : null,
+      s.platform === "macos" ? el("span", { class: "plat plat-mac", title: t("Mac") }, "Mac") : null,
       el("span", { text: s.agent_hostname || "—" }),
       s.agent_username ? el("span", { class: "sub", text: s.agent_username }) : null),
     el("td", { class: "note", text: s.note || (s.device_id ? t("Acceso desatendido") : "") }),
@@ -3218,6 +3219,7 @@ let drawing = false, pendingBlob = null, pendingMove = null;
 function overlay(text) { $("viewer-overlay").textContent = text || ""; }
 
 function setViewerState(state) {
+  if (viewer.state === "waiting" && LIVE.has(state) && state !== "waiting" && !viewer.device) refreshPlatform();
   viewer.state = state;
   const b = $("viewer-state");
   b.textContent = stateLabel(state);
@@ -3246,11 +3248,9 @@ async function openViewer(id) {
   setViewerState("waiting");
   try {
     const s = await api("GET", "/api/sessions/" + id);
-    $("viewer-info").textContent = [...new Set([s.client_company, s.client_name, s.agent_hostname, s.agent_username].filter(Boolean))].join(" · ");
+    showViewerInfo(s);
     viewer.device = Boolean(s.device_id);
-    setAndroid(s.platform === "android");
-    $("keys-sas").classList.toggle("hidden", !viewer.device);
-    $("keys-sas-note").classList.toggle("hidden", viewer.device);
+    setPlatform(s.platform);
     if (viewer.state === "waiting") setViewerState("waiting");
     if (!LIVE.has(s.state)) {
       setViewerState(s.state);
@@ -3383,6 +3383,32 @@ function setAndroid(on) {
   renderControl();
 }
 
+/** Lo que cambia en el visor según el equipo: teléfono, Mac o Windows. */
+function setPlatform(platform) {
+  const mac = platform === "macos";
+  setAndroid(platform === "android");
+  HQFiles.setMac(mac);
+  for (const b of document.querySelectorAll("#keys-menu .win-key")) b.classList.toggle("hidden", mac);
+  for (const b of document.querySelectorAll("#keys-menu .mac-key")) b.classList.toggle("hidden", !mac);
+  $("keys-sas").classList.toggle("hidden", !viewer.device);
+  $("keys-sas-note").classList.toggle("hidden", viewer.device || mac);
+}
+
+function showViewerInfo(s) {
+  $("viewer-info").textContent = [...new Set([s.client_company, s.client_name, s.agent_hostname, s.agent_username].filter(Boolean))].join(" · ");
+}
+
+/** El visor se puede abrir antes que el programa: recién al conectarse se sabe qué equipo es. */
+async function refreshPlatform() {
+  const id = viewer.id;
+  try {
+    const s = await api("GET", "/api/sessions/" + id);
+    if (viewer.id !== id) return;
+    showViewerInfo(s);
+    setPlatform(s.platform);
+  } catch { /* sigue como estaba */ }
+}
+
 /** El cliente aceptó solo ver: el técnico no puede tocar (el servidor tampoco deja pasar nada). */
 function setClientViewOnly() {
   if (viewer.clientViewOnly) return;
@@ -3488,7 +3514,7 @@ function releaseKeys() {
 // Combinaciones del menú "Teclas".
 const KEY_NAMES = {
   MetaLeft: "Meta", AltLeft: "Alt", ControlLeft: "Control", ShiftLeft: "Shift",
-  Tab: "Tab", Escape: "Escape", KeyR: "r", KeyE: "e", KeyD: "d", KeyL: "l",
+  Tab: "Tab", Escape: "Escape", KeyR: "r", KeyE: "e", KeyD: "d", KeyL: "l", KeyQ: "q", Space: " ",
 };
 function sendCombo(combo) {
   const codes = combo.split("+");

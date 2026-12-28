@@ -2,13 +2,15 @@
 
 # Open Connect
 
-Soporte remoto para Windows, de código abierto, que instalas en **tu** servidor. Sin
+Soporte remoto para Windows, Mac y Android, de código abierto, que instalas en **tu** servidor. Sin
 cuentas en la nube de nadie: los datos, las claves y las sesiones quedan en tu máquina.
 
 - **Página de ayuda** (`ayuda.<tu dominio>`): el cliente escribe el código de 6 dígitos que
   le das, baja el programa y acepta el aviso de Windows. Queda instalado como servicio
   (acceso desatendido), con un ícono junto al reloj mientras estás conectado y
   desinstalación libre desde Aplicaciones.
+- **Mac** (Intel y Apple Silicon, macOS 12.3 o posterior): la misma página de ayuda entrega la app con el código
+  adentro. Pantalla, mouse, teclado, portapapeles y archivos; todavía sin acceso permanente.
 - **Teléfonos Android**: desde la misma página de ayuda, una app aparte (con tu nombre y tu
   logo) para ver la pantalla del teléfono o, si el cliente lo permite, tocarla.
 - **Instaladores por empresa**: un mismo programa, enlace o comando de PowerShell para agregar

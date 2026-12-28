@@ -56,6 +56,11 @@ func (s *Server) handleRedeem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if platform == "macos" {
+		s.redeemMac(w, r, isForm, code)
+		return
+	}
+
 	// Se abre el .exe antes de canjear: si falta, el código no se gasta.
 	exe, err := os.Open(s.cfg.AgentExePath)
 	if err != nil {
@@ -214,7 +219,7 @@ type handshakeReq struct {
 	Ticket   string `json:"ticket"`
 	Hostname string `json:"hostname"`
 	Username string `json:"username"`
-	Platform string `json:"platform,omitempty"` // "" (Windows) o "android"
+	Platform string `json:"platform,omitempty"` // "" (Windows), "android" o "macos"
 }
 
 type handshakeResp struct {

@@ -28,3 +28,12 @@ if [[ -f "$apk" ]]; then
   mv "$adst.tmp" "$adst"
   echo "publicada la app de Android ($(du -h "$adst" | cut -f1))"
 fi
+
+# App de Mac (agent/build-macos.sh, en una Mac; se copia a agent/dist), si está.
+mac="$root/agent/dist/OpenConnect-mac.zip"
+if [[ -f "$mac" ]]; then
+  mdst="$(dirname "$dst")/OpenConnect-mac.zip"
+  install -m 644 "$mac" "$mdst.tmp"
+  mv "$mdst.tmp" "$mdst"
+  echo "publicada la app de Mac ($(du -h "$mdst" | cut -f1))"
+fi

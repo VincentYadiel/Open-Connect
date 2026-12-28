@@ -16,6 +16,7 @@ var (
 	consoleTmpl = parsePage("console.html")
 	androidTmpl = parsePage("android.html")
 	installTmpl = parsePage("install.html")
+	macTmpl     = parsePage("mac.html")
 )
 
 // Mensajes fijos para la página pública: nunca se refleja texto de la URL.
@@ -28,16 +29,20 @@ var publicErrors = map[string]string{
 		"(si el navegador dice «No es seguro», casi siempre es eso) y vuelve a escribir el código.",
 }
 
-// isAndroid: la página de ayuda para el teléfono (por el navegador, salvo que se pida
-// la otra con ?p=pc o ?p=android).
-func isAndroid(r *http.Request) bool {
-	switch r.URL.Query().Get("p") {
-	case "android":
-		return true
-	case "pc":
-		return false
+// helpPage dice qué página de ayuda toca («android», «mac» o «pc»): por el navegador,
+// salvo que se pida otra con ?p=.
+func helpPage(r *http.Request) string {
+	switch p := r.URL.Query().Get("p"); p {
+	case "android", "mac", "pc":
+		return p
 	}
-	return strings.Contains(r.UserAgent(), "Android")
+	switch ua := r.UserAgent(); {
+	case strings.Contains(ua, "Android"):
+		return "android"
+	case strings.Contains(ua, "Macintosh"):
+		return "mac"
+	}
+	return "pc"
 }
 
 // androidPage es la página de ayuda para Android: el código o, ya canjeado, el botón
@@ -54,8 +59,12 @@ func (s *Server) androidPage(w http.ResponseWriter, r *http.Request, errMsg stri
 }
 
 func (s *Server) handlePublicPage(w http.ResponseWriter, r *http.Request) {
-	if isAndroid(r) {
+	switch helpPage(r) {
+	case "android":
 		s.androidPage(w, r, publicErrors[r.URL.Query().Get("e")], "")
+		return
+	case "mac":
+		s.macPage(w, r)
 		return
 	}
 	now := time.Now()

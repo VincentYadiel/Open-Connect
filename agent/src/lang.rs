@@ -18,9 +18,14 @@ fn detect() -> bool {
     id & 0x3ff == 0x0a
 }
 
-// Fuera de Windows (pruebas): LC_ALL, LC_MESSAGES o LANG; sin ninguna (o C/POSIX),
+#[cfg(target_os = "macos")]
+fn detect() -> bool {
+    crate::platform::mac::ffi::oc_lang_es()
+}
+
+// En Linux (pruebas): LC_ALL, LC_MESSAGES o LANG; sin ninguna (o C/POSIX),
 // español.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn detect() -> bool {
     let neutral = |v: &str| v.is_empty() || v == "C" || v.starts_with("C.") || v == "POSIX";
     ["LC_ALL", "LC_MESSAGES", "LANG"]

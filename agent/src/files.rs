@@ -192,7 +192,12 @@ pub fn free_space(dir: &Path) -> Option<u64> {
     Some(free)
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn free_space(dir: &Path) -> Option<u64> {
+    crate::platform::mac::ffi::free_space(dir.to_str()?)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn free_space(_dir: &Path) -> Option<u64> {
     None
 }

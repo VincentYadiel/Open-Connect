@@ -10,6 +10,7 @@
 #     OpenConnect.exe (+ .sha256)              el agente de Windows, suelto
 #     OpenConnect.apk (+ .sha256)              la app de Android genérica, suelta (cada
 #                                              servidor le pone su marca y su firma)
+#     OpenConnect-mac.zip (+ .sha256)          la app de Mac genérica (agent/build-macos.sh)
 #
 # Variables obligatorias (dónde va a estar todo):
 #   OC_IMAGE_REPO     repositorio de la imagen, ej. ghcr.io/vincentyadiel/open-connect
@@ -30,6 +31,8 @@ rev="$(git -C "$root" rev-parse --short HEAD 2>/dev/null || echo local)"
 image="$OC_IMAGE_REPO:$version"
 apk="$root/android/build/OpenConnect.apk"
 [[ -f "$apk" ]] || { echo "falta $apk: corre antes android/build-android.sh" >&2; exit 1; }
+mac="$root/agent/dist/OpenConnect-mac.zip"
+[[ -f "$mac" ]] || echo "aviso: falta $mac (agent/build-macos.sh, en una Mac): esta versión no atiende Macs" >&2
 exe="$root/agent/target/x86_64-pc-windows-gnu/release/OpenConnect.exe"
 out="$root/dist/$version"
 latest="$root/dist/latest/download"
@@ -50,6 +53,7 @@ mkdir -p "$lin/agent" "$lin/caddy"
 cp "$exe" "$lin/agent/OpenConnect.exe"
 printf '%s\n' "$version" > "$lin/agent/OpenConnect.exe.version"
 cp "$apk" "$lin/agent/OpenConnect.apk"
+[[ ! -f "$mac" ]] || cp "$mac" "$lin/agent/OpenConnect-mac.zip"
 cp "$root/deploy/linux/install.sh" "$root/deploy/linux/open-connect.service" "$root/deploy/linux/open-connect-admin" "$lin/"
 cp "$root/deploy/scripts/init-data.sh" "$lin/"
 cp "$root"/deploy/caddy/*.Caddyfile "$lin/caddy/"
@@ -82,6 +86,7 @@ tar -C "$work" -czf "$out/open-connect-docker-$version.tar.gz" "$(basename "$doc
 # ---------- Agente e instalador de una línea ----------
 cp "$exe" "$out/OpenConnect-$version.exe"
 cp "$apk" "$out/OpenConnect-$version.apk"
+[[ ! -f "$mac" ]] || cp "$mac" "$out/OpenConnect-$version-mac.zip"
 sed -e "s#@RELEASE_BASE@#$OC_RELEASE_BASE#g" -e "s#@IMAGE@#$image#g" -e "s#@VERSION@#$version#g" \
   "$root/deploy/get.sh" > "$out/install.sh"
 chmod 755 "$out/install.sh"
@@ -92,6 +97,7 @@ cp "$out/open-connect-$version-linux-amd64.tar.gz" "$latest/open-connect-linux-a
 cp "$out/open-connect-docker-$version.tar.gz" "$latest/open-connect-docker.tar.gz"
 cp "$out/OpenConnect-$version.exe" "$latest/OpenConnect.exe"
 cp "$out/OpenConnect-$version.apk" "$latest/OpenConnect.apk"
+[[ ! -f "$mac" ]] || cp "$mac" "$latest/OpenConnect-mac.zip"
 for d in "$out" "$latest"; do
   (cd "$d" && for f in *; do [[ "$f" == *.sha256 ]] || sha256sum "$f" > "$f.sha256"; done)
 done

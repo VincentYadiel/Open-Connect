@@ -168,6 +168,7 @@ install -m 755 "$here/server" "$LIB/server.new" && mv -f "$LIB/server.new" "$LIB
 install -m 644 "$here/agent/OpenConnect.exe" "$LIB/agent/OpenConnect.exe"
 install -m 644 "$here/agent/OpenConnect.exe.version" "$LIB/agent/OpenConnect.exe.version"
 install -m 644 "$here/agent/OpenConnect.apk" "$LIB/agent/OpenConnect.apk"
+[[ ! -f "$here/agent/OpenConnect-mac.zip" ]] || install -m 644 "$here/agent/OpenConnect-mac.zip" "$LIB/agent/OpenConnect-mac.zip"
 install -m 755 "$here/open-connect-admin" /usr/local/sbin/open-connect-admin
 echo "servidor en $LIB, agente $(cat "$LIB/agent/OpenConnect.exe.version")"
 

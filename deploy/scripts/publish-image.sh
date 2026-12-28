@@ -14,6 +14,8 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 push="${OC_PUSH_REPO:-$OC_IMAGE_REPO}"
 apk="$root/android/build/OpenConnect.apk"
 [[ -f "$apk" ]] || { echo "falta $apk: corre antes android/build-android.sh" >&2; exit 1; }
+mac="$root/agent/dist/OpenConnect-mac.zip"
+[[ -f "$mac" ]] || echo "aviso: falta $mac (agent/build-macos.sh, en una Mac): esta versión no atiende Macs" >&2
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/agent/Cargo.toml" | head -1)"
 docker build -q -f "$root/deploy/Dockerfile" --build-arg OC_UPDATE_PUBKEY= \
   -t "$push:$version" -t "$push:latest" "$root" >/dev/null

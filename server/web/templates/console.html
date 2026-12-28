@@ -224,14 +224,19 @@
     <div class="menu" id="viewer-keys-wrap">
       <button id="viewer-keys" type="button" class="ghost has-ic" aria-haspopup="true"><svg class="ic" aria-hidden="true" focusable="false"><use href="{{asset "icons.svg"}}#i-keyboard"></use></svg>Teclas ▾</button>
       <div id="keys-menu" class="menu-list hidden" role="menu">
-        <button type="button" data-combo="MetaLeft" role="menuitem">Windows</button>
-        <button type="button" data-combo="AltLeft+Tab" role="menuitem">Alt + Tab</button>
-        <button type="button" data-combo="ControlLeft+Escape" role="menuitem">Ctrl + Esc</button>
-        <button type="button" data-combo="ControlLeft+ShiftLeft+Escape" role="menuitem">Administrador de tareas</button>
-        <button type="button" data-combo="MetaLeft+KeyR" role="menuitem">Ejecutar (Win + R)</button>
-        <button type="button" data-combo="MetaLeft+KeyE" role="menuitem">Explorador (Win + E)</button>
-        <button type="button" data-combo="MetaLeft+KeyD" role="menuitem">Escritorio (Win + D)</button>
-        <button type="button" data-combo="MetaLeft+KeyL" role="menuitem">Bloquear (Win + L)</button>
+        <button type="button" class="win-key" data-combo="MetaLeft" role="menuitem">Windows</button>
+        <button type="button" class="win-key" data-combo="AltLeft+Tab" role="menuitem">Alt + Tab</button>
+        <button type="button" class="win-key" data-combo="ControlLeft+Escape" role="menuitem">Ctrl + Esc</button>
+        <button type="button" class="win-key" data-combo="ControlLeft+ShiftLeft+Escape" role="menuitem">Administrador de tareas</button>
+        <button type="button" class="win-key" data-combo="MetaLeft+KeyR" role="menuitem">Ejecutar (Win + R)</button>
+        <button type="button" class="win-key" data-combo="MetaLeft+KeyE" role="menuitem">Explorador (Win + E)</button>
+        <button type="button" class="win-key" data-combo="MetaLeft+KeyD" role="menuitem">Escritorio (Win + D)</button>
+        <button type="button" class="win-key" data-combo="MetaLeft+KeyL" role="menuitem">Bloquear (Win + L)</button>
+        <button type="button" class="mac-key hidden" data-combo="MetaLeft+Space" role="menuitem">Buscar (Comando + Espacio)</button>
+        <button type="button" class="mac-key hidden" data-combo="MetaLeft+Tab" role="menuitem">Comando + Tab</button>
+        <button type="button" class="mac-key hidden" data-combo="MetaLeft+KeyQ" role="menuitem">Cerrar la app (Comando + Q)</button>
+        <button type="button" class="mac-key hidden" data-combo="MetaLeft+AltLeft+Escape" role="menuitem">Forzar la salida de apps</button>
+        <p class="mac-key menu-note hidden">Tu Ctrl izquierdo actúa como Comando: Ctrl+C copia y Ctrl+V pega. El Ctrl derecho es Control.</p>
         <button id="keys-sas" type="button" class="hidden" role="menuitem">Ctrl + Alt + Supr</button>
         <p id="keys-sas-note" class="menu-note">Ctrl+Alt+Supr solo está disponible en equipos instalados.</p>
       </div>

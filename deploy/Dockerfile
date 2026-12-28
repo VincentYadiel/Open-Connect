@@ -1,5 +1,6 @@
 # Imagen del server de Open Connect, con el agente de Windows adentro y, si está
-# compilada (android/build-android.sh), la app de Android.
+# compiladas, las apps de Android (android/build-android.sh) y de Mac (agent/build-macos.sh,
+# en una Mac).
 # Contexto: la raíz del repo (ver docker-compose.yml).
 #
 #   docker build -f deploy/Dockerfile -t open-connect-server .
@@ -20,7 +21,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     OC_UPDATE_PUBKEY="$OC_UPDATE_PUBKEY" cargo build --release --target x86_64-pc-windows-gnu \
  && mkdir -p /out \
  && cp target/x86_64-pc-windows-gnu/release/OpenConnect.exe /out/ \
- && sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1 > /out/OpenConnect.exe.version
+ && sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1 > /out/OpenConnect.exe.version \
+ && if [ -f dist/OpenConnect-mac.zip ]; then install -m 644 dist/OpenConnect-mac.zip /out/; fi
 
 # 2. Server Go.
 FROM golang:1.27.5-bookworm AS build

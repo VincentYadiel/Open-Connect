@@ -286,6 +286,19 @@ acceso desatendido. La app (`android/`, Kotlin, Android 12+) habla el mismo prot
 P-256, en `settings.android_signing_key` cifrada con `TOTP_ENC_KEY`). Se arma al pedirlo y queda en memoria hasta
 que cambian el APK, el nombre o el logo (`server/internal/apk`).
 
+## Mac (app aparte, solo con código)
+
+El mismo agente en Rust (`agent/src/platform/mac`), con el protocolo de sesión completo salvo lo del acceso
+desatendido.
+
+1. **Ayuda**: si el navegador es de Mac (o con `?p=mac`) la página manda el código con `platform=macos`. `RedeemForMac`
+   canjea sin crear inscripción; el ticket vale al menos 30 minutos, porque la primera vez hay que autorizar la app y sus
+   permisos. La respuesta es un `.zip` con la app (`server/internal/macapp`): las entradas de `OpenConnect-mac.zip`
+   copiadas tal cual, la carpeta con el nombre de **Marca** y los datos (el mismo formato que el overlay del `.exe`) en
+   `Contents/Resources/en.lproj/locversion.plist`, una ruta que el sello de la firma de Apple no cubre.
+2. **App**: comprueba los permisos de macOS **antes** de usar el ticket y hace el `handshake` con `"platform":"macos"`
+   (migración 00020). Por JSON (`{"code","platform":"macos"}`) la respuesta es el mismo `.zip`.
+
 ### Auditoría
 
 `installer_created`, `device_enrolled`, `device_enroll_failed`, `device_online`, `device_offline`, `device_auth_failed`, `device_connect`, `device_revoked`, `device_uninstalled`, `device_replaced`, `device_sas`, `device_update` (de qué versión a cuál), `device_update_failed`. Marca: `brand_updated`, `brand_image_set`,

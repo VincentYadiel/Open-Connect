@@ -218,16 +218,25 @@ type Redeemed struct {
 // Redeem canjea un código. Cualquier fallo devuelve ErrInvalidCode (sin distinguir
 // entre inexistente, vencido o usado).
 func (s *Service) Redeem(ctx context.Context, rawCode, ip string) (*Redeemed, error) {
-	return s.redeem(ctx, rawCode, ip, true)
+	return s.redeem(ctx, rawCode, ip, "windows", s.Cfg.TicketTTL)
 }
 
 // RedeemForApp canjea el código para la app de Android: solo el ticket de la sesión,
 // sin inscripción (un teléfono no queda instalado como una PC).
 func (s *Service) RedeemForApp(ctx context.Context, rawCode, ip string) (*Redeemed, error) {
-	return s.redeem(ctx, rawCode, ip, false)
+	return s.redeem(ctx, rawCode, ip, "android", s.Cfg.TicketTTL)
 }
 
-func (s *Service) redeem(ctx context.Context, rawCode, ip string, enrollPC bool) (*Redeemed, error) {
+// macTicketTTL: la primera vez, el usuario de una Mac tiene que autorizar la app y dos
+// permisos en Ajustes antes de que el programa use el ticket.
+const macTicketTTL = 30 * time.Minute
+
+// RedeemForMac canjea el código para la app de Mac (tampoco queda instalada).
+func (s *Service) RedeemForMac(ctx context.Context, rawCode, ip string) (*Redeemed, error) {
+	return s.redeem(ctx, rawCode, ip, "macos", max(s.Cfg.TicketTTL, macTicketTTL))
+}
+
+func (s *Service) redeem(ctx context.Context, rawCode, ip, platform string, ttl time.Duration) (*Redeemed, error) {
 	now := s.now()
 	if !s.publicAllowed(ip) {
 		return nil, ErrRateLimited
@@ -243,7 +252,7 @@ func (s *Service) redeem(ctx context.Context, rawCode, ip string, enrollPC bool)
 		return nil, err
 	}
 	th, _ := tokens.Hash(ticket)
-	exp := now.Add(s.Cfg.TicketTTL)
+	exp := now.Add(ttl)
 	id, err := s.Store.RedeemCode(ctx, codes.HMAC(s.Cfg.Pepper, code), now, th, exp)
 	if errors.Is(err, store.ErrNotFound) {
 		s.publicFail(ip)
@@ -253,9 +262,9 @@ func (s *Service) redeem(ctx context.Context, rawCode, ip string, enrollPC bool)
 	if err != nil {
 		return nil, err
 	}
-	if !enrollPC {
+	if platform != "windows" {
 		s.audit(ctx, store.AuditEvent{Type: "code_redeemed", Actor: "client", SessionID: &id, IP: optIP(ip),
-			Meta: map[string]any{"platform": "android"}})
+			Meta: map[string]any{"platform": platform}})
 		return &Redeemed{SessionID: id, Ticket: ticket, TicketExpires: exp}, nil
 	}
 	s.audit(ctx, store.AuditEvent{Type: "code_redeemed", Actor: "client", SessionID: &id, IP: optIP(ip)})

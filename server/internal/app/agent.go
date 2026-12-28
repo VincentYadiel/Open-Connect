@@ -37,7 +37,7 @@ func (s *Service) PlatformHandshake(ctx context.Context, ticket, hostname, usern
 	if platform == "" {
 		platform = "windows"
 	}
-	if platform != "windows" && platform != "android" {
+	if platform != "windows" && platform != "android" && platform != "macos" {
 		return nil, ErrBadInput
 	}
 	if !s.publicAllowed(ip) {

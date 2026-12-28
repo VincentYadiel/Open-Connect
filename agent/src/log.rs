@@ -1,4 +1,5 @@
-//! Log mínimo a archivo (en Windows, %TEMP%\OpenConnect.log) o a stderr.
+//! Log mínimo a archivo (en Windows, %TEMP%\OpenConnect.log; en macOS,
+//! ~/Library/Logs/OpenConnect.log) o a stderr.
 //! Nunca se registran el ticket, el token ni el contenido de la entrada de teclado.
 
 use std::io::Write;
@@ -8,10 +9,15 @@ use std::time::{SystemTime, UNIX_EPOCH};
 static SINK: Mutex<Option<std::fs::File>> = Mutex::new(None);
 
 pub fn init() {
-    if cfg!(windows)
-        && let Ok(tmp) = std::env::var("TEMP")
-    {
-        let path = std::path::Path::new(&tmp).join("OpenConnect.log");
+    let dir = if cfg!(windows) {
+        std::env::var_os("TEMP").map(std::path::PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join("Library/Logs"))
+    } else {
+        None
+    };
+    if let Some(dir) = dir {
+        let path = dir.join("OpenConnect.log");
         if let Ok(f) = std::fs::OpenOptions::new()
             .create(true)
             .append(true)

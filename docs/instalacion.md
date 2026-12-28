@@ -214,6 +214,20 @@ cifrada con `totp_enc_key`. Android solo deja actualizar la app con la misma fir
 pierde la base o `totp_enc_key`, los teléfonos tienen que desinstalar la app y volver a
 bajarla. Compilar la app (para desarrollar): `android/build-android.sh`.
 
+## App de Mac
+
+La página de ayuda abierta en una Mac (o con `/?p=mac`) entrega `OpenConnect-mac.zip` (junto al agente) con el
+nombre de **Marca** y los datos de conexión adentro. Viene en la imagen y en el paquete de Linux. Compilarla (para
+desarrollar) solo se puede en una Mac: `agent/build-macos.sh`; con la imagen compilada en tu servidor, copia antes el
+resultado a `agent/dist/`. Si falta, la página avisa que el programa no está disponible y el código no se gasta.
+
+- Sirve para Intel y Apple Silicon, con macOS 12.3 o posterior.
+- No está notarizada por Apple: la primera vez el cliente tiene que autorizarla en Ajustes del Sistema › Privacidad y
+  seguridad › **Abrir igualmente**. Si la compilas con un certificado Developer ID y la notarizas, ese paso desaparece
+  (el servidor agrega los datos sin romper la firma).
+- macOS pide dos permisos: grabar la pantalla y controlar la Mac (Accesibilidad; en macOS 27.3, «Anular la protección
+  del sistema y de las apps»). Solo los puede dar el usuario de esa Mac.
+
 ## Cambiar de dominio
 
 Los dominios se pueden cambiar sin reinstalar las PCs:

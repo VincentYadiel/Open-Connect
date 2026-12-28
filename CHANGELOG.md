@@ -5,6 +5,16 @@ el instalador de una línea, los paquetes Docker y Linux y el agente de Windows.
 servidor, vuelve a correr el instalador de una línea; las PCs instaladas se actualizan desde la
 consola («Actualizar»).
 
+## Próxima versión
+
+- **Mac**: la página de ayuda reconoce una Mac y entrega la app con el código adentro, con los pasos para abrirla.
+  - Un solo programa para **Intel y Apple Silicon** (M1 y posteriores), desde macOS 12.3 hasta macOS 27.
+  - Pantalla (una o varias), mouse, teclado, portapapeles y archivos, con el permiso del cliente y la barra «Cortar».
+    En la consola, el menú Teclas muestra los atajos de Mac; tu Ctrl izquierdo actúa como Comando.
+  - macOS pide dos permisos la primera vez (grabar la pantalla y controlar la Mac): la app dice cuáles son con el nombre
+    que tienen en esa versión de macOS.
+  - Todavía sin acceso permanente, y sin la notarización de Apple: la primera vez hay que autorizarla en Ajustes.
+
 ## 0.18.0
 
 - **Instaladores por empresa**: en el menú de cada empresa (o en «Instalador», en Equipos) se crea un instalador

@@ -51,6 +51,58 @@ jobs:
       - name: Windows (clippy, compilación cruzada)
         run: agent/build-windows.sh check
 
+  mac:
+    name: App de Mac (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Chip Apple con macOS 15, 26 y 27 (la imagen de Xcode 27), e Intel con la última
+        # versión que lo admite.
+        os: [macos-15, macos-26, xcode-27, macos-26-intel]
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.3"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin, aarch64-apple-darwin
+          components: clippy
+      - name: Equipo
+        run: sw_vers && uname -m
+      - name: Pruebas
+        working-directory: agent
+        run: cargo test --locked
+      - name: clippy
+        working-directory: agent
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: App (Intel y Apple Silicon)
+        run: agent/build-macos.sh
+      # Con datos de un servidor que no existe: alcanza para ver que el programa arranca en
+      # este chip y esta versión de macOS y llega a comprobar sus permisos.
+      - name: La app arranca
+        run: |
+          python3 - <<'PY'
+          import struct
+          p = b'{"v":1,"server":"https://127.0.0.1:9","ticket":"prueba"}'
+          open("datos.bin", "wb").write(p + struct.pack("<I", len(p)) + b"SOPTKT01")
+          PY
+          "agent/dist/Open Connect.app/Contents/MacOS/OpenConnect" datos.bin & pid=$!
+          sleep 8
+          kill "$pid" 2>/dev/null || true
+          cat ~/Library/Logs/OpenConnect.log
+          grep -q "permisos: pantalla" ~/Library/Logs/OpenConnect.log
+      - name: Nombres de los permisos en esta versión (agent/src/platform/mac/panes.rs)
+        run: |
+          python3 - <<'PY'
+          import glob, plistlib
+          for f in glob.glob("/System/Library/ExtensionKit/Extensions/SecurityPrivacyExtension.appex/Contents/Resources/*.loctable"):
+              d = plistlib.load(open(f, "rb"))
+              for k, en in d.get("en", {}).items():
+                  if isinstance(en, str) and len(en) < 60 and any(w in en for w in ("Accessibility", "Override", "Device Control", "Screen &", "Open Anyway")):
+                      print(k, "|", en, "|", d.get("es", {}).get(k), "|", d.get("es_419", {}).get(k))
+          PY
+
   android:
     name: App de Android
     runs-on: ubuntu-24.04

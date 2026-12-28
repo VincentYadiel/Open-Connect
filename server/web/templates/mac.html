@@ -1,0 +1,59 @@
+{{define "mark"}}{{if .LogoURL}}<img class="brand-logo" src="{{.LogoURL}}" alt="">{{else if .Default}}<img class="brand-icon" src="{{asset "icon.svg"}}" alt="">{{else}}<span class="brand-mark">{{.Initials}}</span>{{end}}{{end}}<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{.B.Name}} · Soporte remoto</title>
+{{if .B.LogoURL}}<link rel="icon" href="{{.B.LogoURL}}">
+{{else if .B.Default}}<link rel="icon" type="image/svg+xml" href="{{asset "icon.svg"}}">
+<link rel="apple-touch-icon" href="{{asset "icon-192.png"}}">
+{{else}}<link rel="icon" type="image/svg+xml" href="/brand/initials.svg">
+{{end}}<link rel="stylesheet" href="{{asset "style.css"}}">
+<link rel="stylesheet" href="{{asset "public.css"}}">
+<link rel="stylesheet" href="/brand.css">
+</head>
+<body class="public">
+<header class="pub-head">
+  <div class="pub-head-in">
+    {{template "mark" .B}}
+    <span class="brand-name">{{.B.Name}}</span>
+    <span class="pub-tag">Soporte remoto</span>
+  </div>
+</header>
+
+<main class="pub-main">
+  <section class="card pub-card">
+    {{if .B.Default}}<img class="pub-logo" src="{{asset "logo.svg"}}" alt="">{{end}}
+    <h1>{{.B.HelpTitle}}</h1>
+    <p class="muted">{{.B.HelpIntro}}</p>
+    {{if .Error}}<p class="pub-error" role="alert">{{.Error}}</p>{{end}}
+    <form method="post" action="/api/public/redeem" class="pub-form">
+      <input type="hidden" name="platform" value="macos">
+      <label for="code" class="sr-only">Código</label>
+      <input id="code" name="code" class="code-input" inputmode="numeric" autocomplete="one-time-code"
+             maxlength="9" placeholder="000 000" required autofocus>
+      <button type="submit" class="primary big">Descargar la app para Mac</button>
+    </form>
+    <p class="muted small">El código sirve una sola vez. Después de descargar la app tienes 30 minutos para abrirla. Funciona en Macs con chip Intel o Apple, con macOS 12.3 o posterior.</p>
+    <p class="muted small"><a href="/?p=pc">¿Estás en una PC con Windows?</a> · <a href="/?p=android">¿Estás en un teléfono Android?</a></p>
+  </section>
+
+  <section class="card pub-card mac-steps" aria-label="Qué vas a ver">
+    <h2>Cómo abrirla</h2>
+    <ol class="and-steps">
+      <li><span>Abre <strong>{{.File}}</strong> en la carpeta <strong>Descargas</strong>. Si ves un archivo .zip, ábrelo primero.</span></li>
+      <li>
+        <span>Si macOS avisa que no puede verificarla, es porque no viene de la App Store. Pulsa <strong>Aceptar</strong> (o <strong>Listo</strong>); no la muevas a la papelera.</span>
+        <span>Abre <strong>Ajustes (o Configuración) del Sistema › Privacidad y seguridad</strong>, baja hasta «Seguridad», pulsa <strong>Abrir igualmente</strong> (o <strong>Abrir de todos modos</strong>) y escribe la contraseña de tu Mac.</span>
+      </li>
+      <li><span>La app te muestra qué dos permisos activar: <strong>grabar la pantalla</strong> y <strong>controlar la Mac</strong>. Solo se hace una vez.</span></li>
+      <li><span>Cuando pregunte si permites el acceso, pulsa <strong>Permitir</strong>; macOS puede volver a preguntar si la app puede ver la pantalla: acéptalo también. Mientras dure la ayuda verás una barra arriba con el botón <strong>Cortar</strong>.</span></li>
+    </ol>
+    <p class="muted small">La app no se instala: al terminar puedes borrarla.</p>
+  </section>
+</main>
+
+<footer class="pub-foot muted small">{{.B.Name}} · {{.B.HelpFooter}}{{if .B.Credit}}<span class="credit">con tecnología de Open Connect</span>{{end}}<a class="lang-switch" href="{{.Lang.Href}}" lang="{{.Lang.Lang}}" hreflang="{{.Lang.Lang}}">{{.Lang.Text}}</a></footer>
+</body>
+</html>

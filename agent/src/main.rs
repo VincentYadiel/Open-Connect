@@ -7,7 +7,7 @@
 // - `--helper`: proceso auxiliar que lanza el servicio en la sesión del usuario;
 // - `--uninstall`: desinstalación (desde Aplicaciones).
 //
-// En Linux compila con una plataforma de prueba (ver platform/fake.rs).
+// En macOS atiende la sesión con código (platform/mac). En Linux compila con una plataforma de prueba (ver platform/fake.rs).
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 // Conversiones, mapa de teclas y copia con pitch solo se usan en Windows.
 #![cfg_attr(not(windows), allow(dead_code))]
@@ -39,7 +39,20 @@ use std::sync::Arc;
 
 use session::Platform;
 
+#[cfg(target_os = "macos")]
 fn main() {
+    extern "C" fn body() {
+        agent_main();
+    }
+    platform::mac::run_app(body);
+}
+
+#[cfg(not(target_os = "macos"))]
+fn main() {
+    agent_main();
+}
+
+fn agent_main() {
     let _ = rustls::crypto::ring::default_provider().install_default();
     match std::env::args().nth(1).as_deref() {
         Some("--service") => {
@@ -75,8 +88,11 @@ fn main() {
     let path = std::env::args_os()
         .nth(if install_only { 2 } else { 1 })
         .filter(|_| !cfg!(windows))
-        .map(std::path::PathBuf::from)
-        .or_else(|| std::env::current_exe().ok());
+        .map(std::path::PathBuf::from);
+    // En Mac van en un archivo dentro de la app (server/internal/macapp).
+    #[cfg(target_os = "macos")]
+    let path = path.or_else(platform::mac::data_file);
+    let path = path.or_else(|| std::env::current_exe().ok());
     let payload = match path.map(std::fs::read) {
         Some(Ok(bytes)) => overlay::parse(&bytes),
         _ => Err(overlay::Error::NotFound),
@@ -147,6 +163,11 @@ fn main() {
                 }
             }
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    if !platform::mac::ensure_permissions() {
+        std::process::exit(1);
     }
 
     let rt = tokio::runtime::Builder::new_current_thread()

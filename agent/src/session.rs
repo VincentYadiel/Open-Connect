@@ -131,9 +131,15 @@ fn handshake(p: &Payload, hostname: &str, username: &str) -> Result<HandshakeRes
         .timeout(Duration::from_secs(20))
         .redirects(0)
         .build();
-    let resp = agent.post(&url).send_json(serde_json::json!({
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+    let mut body = serde_json::json!({
         "ticket": p.ticket(), "hostname": hostname, "username": username,
-    }));
+    });
+    #[cfg(target_os = "macos")]
+    {
+        body["platform"] = "macos".into();
+    }
+    let resp = agent.post(&url).send_json(body);
     let hs: HandshakeResp = match resp {
         Ok(r) => r
             .into_json()
@@ -192,15 +198,13 @@ pub async fn run_ws<P: Platform>(
     let mut req = ws_url.into_client_request().map_err(|e| e.to_string())?;
     let auth = HeaderValue::from_str(&format!("Bearer {ws_token}")).map_err(|e| e.to_string())?;
     req.headers_mut().insert("Authorization", auth);
-    let (ws, _) = tokio_tungstenite::connect_async(req)
-        .await
-        .map_err(|_| {
-            tr!(
-                "No se pudo abrir la conexión de soporte.",
-                "Could not open the support connection."
-            )
-            .to_string()
-        })?;
+    let (ws, _) = tokio_tungstenite::connect_async(req).await.map_err(|_| {
+        tr!(
+            "No se pudo abrir la conexión de soporte.",
+            "Could not open the support connection."
+        )
+        .to_string()
+    })?;
     logf!("websocket conectado");
     let (mut sink, mut stream) = ws.split();
 

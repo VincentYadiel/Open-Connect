@@ -8,6 +8,7 @@ const HQFiles = (() => {
   const ACK_EVERY = 1024 * 1024;
   const FALLBACK_LIMIT = 1024 * 1024 * 1024; // sin showSaveFilePicker, la descarga va a memoria
 
+  let slowTimer = null, mac = false;
   let io = null; // {sendText(obj), sendBin(u8), ready(): bool}
   let sessionId = null;
   let cwd = "";
@@ -71,9 +72,12 @@ const HQFiles = (() => {
     $("files-path").value = path;
     setStatus(t("Cargando…"));
     io.sendText({ type: "fs_list", req: lastReq, path });
+    // macOS pregunta al usuario la primera vez que se abre Descargas, Documentos, etc.
+    clearTimeout(slowTimer);
+    if (mac) slowTimer = setTimeout(() => setStatus(t("Cargando… Si en la Mac apareció un aviso para acceder a esta carpeta, hay que aceptarlo.")), 2500);
   }
 
-  function setStatus(text) { $("files-status").textContent = text || ""; }
+  function setStatus(text) { clearTimeout(slowTimer); $("files-status").textContent = text || ""; }
 
   function renderList(m) {
     if (m.error) {
@@ -463,6 +467,7 @@ const HQFiles = (() => {
 
   return {
     init(api) { io = api; wireUI(); },
+    setMac(on) { mac = on; },
     /** Se llama al abrir el visor de una sesión. */
     reset(id) {
       if (id === sessionId) return;
