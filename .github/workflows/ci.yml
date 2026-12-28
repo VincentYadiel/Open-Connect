@@ -77,7 +77,20 @@ jobs:
         working-directory: agent
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: App (Intel y Apple Silicon)
-        run: agent/build-macos.sh
+        run: |
+          # El motivo queda como anotación: se ve sin iniciar sesión en GitHub.
+          agent/build-macos.sh > salida.log 2>&1 || {
+            cat salida.log
+            echo "::error title=build-macos.sh::$(tail -25 salida.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            exit 1
+          }
+          tail -3 salida.log
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'macos-26'
+        with:
+          name: mac
+          path: agent/dist/OpenConnect-mac.zip
+          if-no-files-found: error
       # Con datos de un servidor que no existe: alcanza para ver que el programa arranca en
       # este chip y esta versión de macOS y llega a comprobar sus permisos.
       - name: La app arranca
@@ -101,6 +114,48 @@ jobs:
               for k, en in d.get("en", {}).items():
                   if isinstance(en, str) and len(en) < 60 and any(w in en for w in ("Accessibility", "Override", "Device Control", "Screen &", "Open Anyway")):
                       print(k, "|", en, "|", d.get("es", {}).get(k), "|", d.get("es_419", {}).get(k))
+          PY
+
+  # La app que reciben los clientes se compila en macOS 26 (como en release.yml): esa misma
+  # tiene que arrancar en macOS 27.
+  mac27:
+    name: App de Mac publicada en macOS 27
+    needs: mac
+    if: ${{ !cancelled() }}
+    runs-on: xcode-27
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac
+          path: agent/dist
+      - name: Descomprimir y comprobar la firma
+        run: |
+          sw_vers
+          ditto -x -k agent/dist/OpenConnect-mac.zip agent/dist
+          codesign --verify --deep --strict "agent/dist/Open Connect.app"
+      # Con datos de un servidor que no existe: alcanza para ver que el programa arranca en
+      # este chip y esta versión de macOS y llega a comprobar sus permisos.
+      - name: La app arranca
+        run: |
+          python3 - <<'PY'
+          import struct
+          p = b'{"v":1,"server":"https://127.0.0.1:9","ticket":"prueba"}'
+          open("datos.bin", "wb").write(p + struct.pack("<I", len(p)) + b"SOPTKT01")
+          PY
+          "agent/dist/Open Connect.app/Contents/MacOS/OpenConnect" datos.bin & pid=$!
+          sleep 8
+          kill "$pid" 2>/dev/null || true
+          cat ~/Library/Logs/OpenConnect.log
+          grep -q "permisos: pantalla" ~/Library/Logs/OpenConnect.log
+      - name: Nombres de los permisos en esta versión (agent/src/platform/mac/panes.rs)
+        run: |
+          python3 - <<'PY'
+          import glob, plistlib
+          for f in glob.glob("/System/Library/ExtensionKit/Extensions/SecurityPrivacyExtension.appex/Contents/Resources/*.loctable"):
+              d = plistlib.load(open(f, "rb"))
+              for k, en in d.get("en", {}).items():
+                  if isinstance(en, str) and len(en) < 60 and any(w in en for w in ("Accessibility", "Override", "Device Control", "Screen &", "Open Anyway")):
+                      print("::notice::" + k, "|", en, "|", d.get("es", {}).get(k), "|", d.get("es_419", {}).get(k))
           PY
 
   android:
