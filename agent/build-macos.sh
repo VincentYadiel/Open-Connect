@@ -23,7 +23,9 @@ zip="dist/OpenConnect-mac.zip"
 rm -rf "$app" "$zip"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 lipo -create "${bins[@]}" -output "$app/Contents/MacOS/OpenConnect"
-lipo "$app/Contents/MacOS/OpenConnect" -verify_arch x86_64 arm64
+# (-verify_arch cambió de sintaxis en las herramientas de macOS 27.)
+archs=" $(lipo -archs "$app/Contents/MacOS/OpenConnect") "
+[[ "$archs" == *" x86_64 "* && "$archs" == *" arm64 "* ]] || { echo "faltan arquitecturas:$archs" >&2; exit 1; }
 sed "s/@VERSION@/$version/g" res/Info.plist > "$app/Contents/Info.plist"
 plutil -lint -s "$app/Contents/Info.plist"
 

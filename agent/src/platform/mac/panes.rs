@@ -1,7 +1,6 @@
 //! Nombres de los permisos en Ajustes: Apple los cambió varias veces, y en español son
-//! distintos en España y en Latinoamérica. Salen de los textos de macOS 26.7 y de la guía
-//! de Apple para macOS 27. El de macOS 27.0 a 27.2 en español es traducción nuestra: la guía
-//! ya no lo nombra.
+//! distintos en España y en Latinoamérica. Salen de los textos del sistema (26.7 y 27.0; CI
+//! los muestra) y, los de macOS 27.3, de la guía de Apple.
 
 pub struct Names {
     pub settings: &'static str,
@@ -50,8 +49,8 @@ pub fn names(os: i32, es: bool, spain: bool) -> Names {
         } else if os < 2703 {
             pick(
                 "Device Control and Data Access",
-                "Controlar el dispositivo y acceder a los datos (antes «Accesibilidad»)",
-                "Controlar el dispositivo y acceder a los datos (antes «Accesibilidad»)",
+                "Control de dispositivos y acceso a los datos",
+                "Control de dispositivos y acceso a datos",
             )
         } else {
             pick(
