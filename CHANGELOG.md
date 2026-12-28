@@ -5,7 +5,7 @@ el instalador de una línea, los paquetes Docker y Linux y el agente de Windows.
 servidor, vuelve a correr el instalador de una línea; las PCs instaladas se actualizan desde la
 consola («Actualizar»).
 
-## Próxima versión
+## 0.19.0
 
 - **Mac**: la página de ayuda reconoce una Mac y entrega la app con el código adentro, con los pasos para abrirla.
   - Un solo programa para **Intel y Apple Silicon** (M1 y posteriores), desde macOS 12.3 hasta macOS 27.
